@@ -1,5 +1,8 @@
 import type { ScheduleEntryView, ScheduleMemberRow } from '@/lib/schedule/load-plan-data';
 
+/** Rolle „Subunternehmer“ → gelber Bereich in Einsatzplan/PDF (nicht Team-Weiß). */
+export const SCHEDULE_SUBCONTRACTOR_ROLE_SLUG = 'subunternehmer';
+
 export function formatMemberShortName(member: { first_name: string; last_name: string }): string {
   const initial = member.last_name.trim().charAt(0);
   return initial ? `${member.first_name} ${initial}.` : member.first_name;
@@ -34,7 +37,13 @@ function memberIsListed(member: ScheduleMemberRow): boolean {
   return member.assigned || member.bad_weather;
 }
 
-/** Vorarbeiter zuerst, übriges Team nach Vorname (de); Subunternehmer getrennt. */
+export function memberIsScheduleSubcontractor(
+  member: Pick<ScheduleMemberRow, 'roleSlug'>,
+): boolean {
+  return member.roleSlug === SCHEDULE_SUBCONTRACTOR_ROLE_SLUG;
+}
+
+/** Vorarbeiter zuerst, übriges Team nach Vorname (de); Subunternehmer-Rolle + Freitext getrennt. */
 export function sortedEntryTeamDisplay(
   entry: Pick<ScheduleEntryView, 'members' | 'foreman' | 'external_workers_text'> & {
     foreman_user_id?: string | null;
@@ -44,6 +53,7 @@ export function sortedEntryTeamDisplay(
   const listed = entry.members.filter(memberIsListed);
   const rest = listed
     .filter((m) => m.user_id !== foremanId)
+    .filter((m) => !memberIsScheduleSubcontractor(m))
     .sort((a, b) => a.first_name.localeCompare(b.first_name, 'de'));
 
   const members: EntryTeamMemberLine[] = [];
@@ -78,9 +88,15 @@ export function sortedEntryTeamDisplay(
     });
   }
 
+  const roleExternal = listed
+    .filter((m) => m.user_id !== foremanId)
+    .filter(memberIsScheduleSubcontractor)
+    .sort((a, b) => a.first_name.localeCompare(b.first_name, 'de'))
+    .map((m) => formatMemberPlanLabel(m));
+
   return {
     members,
-    external: externalWorkerLines(entry.external_workers_text),
+    external: [...roleExternal, ...externalWorkerLines(entry.external_workers_text)],
   };
 }
 

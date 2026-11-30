@@ -40,7 +40,7 @@ import {
 } from '@/lib/time-tracking/work-day';
 
 const INFOBOARD_SCHEDULE_SELECT =
-  'id, start_time, end_time, site_id, foreman_user_id, external_workers_text, sites(name, address), schedule_entry_members(user_id, assigned, bad_weather, profiles(first_name, last_name))';
+  'id, start_time, end_time, site_id, foreman_user_id, external_workers_text, sites(name, address), schedule_entry_members(user_id, assigned, bad_weather, profiles(first_name, last_name, tenant_roles(slug)))';
 
 type ProfileRef = { first_name: string; last_name: string };
 type SiteRef = { name: string; address: string | null };

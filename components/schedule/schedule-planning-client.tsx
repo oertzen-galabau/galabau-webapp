@@ -41,7 +41,7 @@ import {
 import { scheduleEntryPhase } from '@/lib/schedule/entry-phase';
 import {
   collectDayBadWeatherLines,
-  formatMemberPlanLabel,
+  sortedEntryTeamDisplay,
 } from '@/lib/schedule/entry-member-labels';
 import type { SchedulePlanData } from '@/lib/schedule/load-plan-data';
 import { reorderEntryIds, sortScheduleEntriesForDisplay } from '@/lib/schedule/entry-sort';
@@ -248,15 +248,14 @@ function EntryCard({
   now: Date;
 }) {
   const cardClass = entryCardClassName(entry, conflict, now);
+  const team = sortedEntryTeamDisplay(entry);
+  const teamLabel = [...team.members.map((m) => m.text), ...team.external].join(', ') || '—';
   const body = (
     <>
       <span className="schedule-entry-code">{entry.leaderLabel}</span>
       <strong>{entry.site.name}</strong>
       <small>{entry.start_time}–{entry.end_time}</small>
-      <small>
-        {entry.members.map((m) => formatMemberPlanLabel(m)).join(', ') || '—'}
-        {entry.external_workers_text ? ` · ${entry.external_workers_text}` : ''}
-      </small>
+      <small>{teamLabel}</small>
       {entry.equipmentLabel ? <small className="schedule-entry-equipment">{entry.equipmentLabel}</small> : null}
     </>
   );

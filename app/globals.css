@@ -5872,6 +5872,12 @@ button.schedule-day-timeline-event {
   color: var(--text-muted);
   font-size: 0.8125rem;
 }
+.schedule-equipment-tone--vehicle { color: #1f5a9e; }
+.schedule-equipment-tone--loader { color: #1a7a66; }
+.schedule-equipment-tone--excavator { color: #b86114; }
+.schedule-equipment-tone--compactor { color: #6b3894; }
+.schedule-equipment-tone--trailer { color: #47566f; }
+.schedule-equipment-tone--other { color: var(--text-muted); }
 .schedule-day-timeline-event-foreman {
   margin: 0;
   overflow: hidden;

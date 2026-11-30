@@ -22,13 +22,24 @@ import {
 } from '@/lib/documentation/report-labels';
 import { buildSubcontractorFormGroups } from '@/lib/documentation/subcontractor-groups';
 import { canViewAllReports, userCanEditDailyLog } from '@/lib/documentation/report-access';
+import { userHasForemanDutyOnDate } from '@/lib/schedule/foreman-daily-report';
+import { todayWorkDate } from '@/lib/time-tracking/work-day';
 type PageProps = {
   searchParams: Promise<{ edit?: string; site?: string; type?: string; art?: string }>;
 };
 
 export default async function DokumentationPage({ searchParams }: PageProps) {
   const ctx = await requireTenantMember();
-  if (!canAccess(ctx, 'nav.dokumentation')) {
+  const hasDocNav = canAccess(ctx, 'nav.dokumentation');
+  const hasDocManage = canAccess(ctx, 'documentation.manage');
+  const supabase = await createClient();
+  const workDate = todayWorkDate();
+  const foremanDutyToday =
+    !hasDocNav || !hasDocManage
+      ? await userHasForemanDutyOnDate(supabase, ctx.tenant!.id, ctx.userId, workDate)
+      : false;
+  // Tages-Vorarbeiter: Nav kommt aus Layout, Seite muss denselben Bypass nutzen
+  if (!hasDocNav && !foremanDutyToday) {
     return <p className="muted">Keine Berechtigung für die Baustellendokumentation.</p>;
   }
 
@@ -39,14 +50,13 @@ export default async function DokumentationPage({ searchParams }: PageProps) {
       ? preselectedType
       : 'hourly_wage_rapport';
   const listArtFilter = artFilter === 'daily_report' || artFilter === 'hourly_wage_rapport' ? artFilter : null;
-  const canManage = canAccess(ctx, 'documentation.manage');
+  const canManage = hasDocManage || foremanDutyToday;
   const canDictate = canAccess(ctx, 'documentation.dictate');
   const dictationConfigured = isDictationConfigured();
   const reportLabels = tenantReportLabelsFromTenant(ctx.tenant);
 
-  const supabase = await createClient();
   const accessibleSiteIds = await resolveAccessibleSiteIds(supabase, ctx);
-  let formLogDate = new Date().toISOString().slice(0, 10);
+  let formLogDate = workDate;
   if (editLogId) {
     const { data: editDateRow } = await supabase
       .from('daily_logs')
@@ -201,14 +211,16 @@ export default async function DokumentationPage({ searchParams }: PageProps) {
     signaturesByLog.set(row.daily_log_id, list);
   }
 
+  function canEditLog(createdBy: string | null): boolean {
+    if (userCanEditDailyLog(ctx, { created_by: createdBy })) return true;
+    return foremanDutyToday && createdBy === ctx.userId;
+  }
+
   let editInitial: DailyReportFormInitial | undefined;
   let formSites = sites;
   if (editLogId && canManage) {
     const editLog = (logs ?? []).find((log) => log.id === editLogId);
-    if (
-      editLog &&
-      userCanEditDailyLog(ctx, { created_by: editLog.created_by as string | null })
-    ) {
+    if (editLog && canEditLog(editLog.created_by as string | null)) {
       // Bestehenden Bericht weiter bearbeitbar halten, auch wenn die Baustelle nicht (mehr) zugewiesen ist
       if (!sites.some((s) => s.id === editLog.site_id)) {
         const editSite = editLog.sites as { name: string; client_name: string | null; address: string | null } | null;
@@ -289,9 +301,7 @@ export default async function DokumentationPage({ searchParams }: PageProps) {
 
   const logEntries = filteredLogs.map((log) => ({
     id: log.id,
-    canEdit:
-      canManage &&
-      userCanEditDailyLog(ctx, { created_by: log.created_by as string | null }),
+    canEdit: canManage && canEditLog(log.created_by as string | null),
     log_date: log.log_date,
     report_type: parseDailyLogReportType(log.report_type as string),
     custom_title: log.custom_title as string | null,
@@ -410,18 +420,20 @@ export default async function DokumentationPage({ searchParams }: PageProps) {
         </section>
       )}
 
-      <section className="panel form-panel" style={{ marginTop: 16 }}>
-        <h2>Lieferung erfassen</h2>
-        {dailyLogOptions.length > 0 ? (
-          <DeliveryNoteScanForm
-            logs={dailyLogOptions}
-            suppliers={supplierOptions}
-            saveAction={saveDeliveryNote}
-          />
-        ) : (
-          <p className="muted">Bitte zuerst einen Bericht anlegen, bevor Lieferungen erfasst werden können.</p>
-        )}
-      </section>
+      {hasDocManage && (
+        <section className="panel form-panel" style={{ marginTop: 16 }}>
+          <h2>Lieferung erfassen</h2>
+          {dailyLogOptions.length > 0 ? (
+            <DeliveryNoteScanForm
+              logs={dailyLogOptions}
+              suppliers={supplierOptions}
+              saveAction={saveDeliveryNote}
+            />
+          ) : (
+            <p className="muted">Bitte zuerst einen Bericht anlegen, bevor Lieferungen erfasst werden können.</p>
+          )}
+        </section>
+      )}
 
       <section className="panel" style={{ marginTop: 16 }}>
         <div className="documentation-list-head">
@@ -450,7 +462,7 @@ export default async function DokumentationPage({ searchParams }: PageProps) {
         <DailyLogEntriesList
           logs={logEntries}
           signedUrls={signedUrls}
-          canDelete={canManage}
+          canDelete={hasDocManage}
           reportLabels={reportLabels}
         />
       </section>

@@ -7,6 +7,7 @@ import {
   type ScheduleSlot,
 } from '@/lib/schedule/conflicts';
 import { equipmentScheduleLabel } from '@/lib/equipment/labels';
+import { sortEquipmentByType } from '@/lib/equipment/type-display';
 import { leaderCodeForProfile } from '@/lib/schedule/leader-code';
 import { isWeekFullyPublished } from '@/lib/schedule/day-publication';
 import { sortEquipmentCatalogByType } from '@/lib/schedule/sort-equipment-catalog';
@@ -21,6 +22,8 @@ export type ScheduleMemberRow = {
   leader_code: string | null;
   assigned: boolean;
   bad_weather: boolean;
+  /** tenant_roles.slug — z. B. subunternehmer → gelber PDF-/UI-Bereich */
+  roleSlug: string | null;
 };
 
 export type ScheduleEquipmentRow = {
@@ -28,6 +31,8 @@ export type ScheduleEquipmentRow = {
   name: string;
   license_plate: string | null;
   inventory_number: string | null;
+  typeName: string;
+  typeSortOrder: number;
 };
 
 export type ScheduleEntryView = ScheduleEntry & {
@@ -102,10 +107,16 @@ export async function loadSchedulePlanData(
       .select(`
         *,
         sites(id, name, responsible_user_id, site_manager_user_id, street, zip_code, city, address),
-        schedule_entry_members(user_id, assigned, bad_weather, profiles(first_name, last_name, leader_code)),
+        schedule_entry_members(
+          user_id, assigned, bad_weather,
+          profiles(first_name, last_name, leader_code, tenant_roles(slug))
+        ),
         schedule_entry_equipment(
           equipment_id,
-          tenant_equipment(id, name, license_plate, inventory_number)
+          tenant_equipment(
+            id, name, license_plate, inventory_number,
+            tenant_equipment_types ( name, sort_order )
+          )
         )
       `)
       .eq('tenant_id', tenantId)
@@ -225,10 +236,25 @@ export async function loadSchedulePlanData(
       user_id: string;
       assigned?: boolean | null;
       bad_weather?: boolean | null;
-      profiles: ScheduleMemberRow | ScheduleMemberRow[] | null;
+      profiles:
+        | {
+            first_name?: string | null;
+            last_name?: string | null;
+            leader_code?: string | null;
+            tenant_roles?: { slug: string } | { slug: string }[] | null;
+          }
+        | {
+            first_name?: string | null;
+            last_name?: string | null;
+            leader_code?: string | null;
+            tenant_roles?: { slug: string } | { slug: string }[] | null;
+          }[]
+        | null;
     }[];
     const members: ScheduleMemberRow[] = memberRows.map((m) => {
       const p = Array.isArray(m.profiles) ? m.profiles[0] : m.profiles;
+      const roleRaw = p?.tenant_roles;
+      const role = Array.isArray(roleRaw) ? roleRaw[0] : roleRaw;
       return {
         user_id: m.user_id,
         first_name: p?.first_name ?? '',
@@ -236,6 +262,7 @@ export async function loadSchedulePlanData(
         leader_code: p?.leader_code ?? null,
         assigned: m.assigned !== false,
         bad_weather: m.bad_weather === true,
+        roleSlug: role?.slug ?? null,
       };
     });
     const managerUserId = site?.site_manager_user_id ?? null;
@@ -246,18 +273,43 @@ export async function loadSchedulePlanData(
 
     const equipmentRows = (row.schedule_entry_equipment ?? []) as {
       equipment_id: string;
-      tenant_equipment: ScheduleEquipmentRow | ScheduleEquipmentRow[] | null;
+      tenant_equipment:
+        | {
+            name?: string | null;
+            license_plate?: string | null;
+            inventory_number?: string | null;
+            tenant_equipment_types?:
+              | { name: string; sort_order: number }
+              | { name: string; sort_order: number }[]
+              | null;
+          }
+        | {
+            name?: string | null;
+            license_plate?: string | null;
+            inventory_number?: string | null;
+            tenant_equipment_types?:
+              | { name: string; sort_order: number }
+              | { name: string; sort_order: number }[]
+              | null;
+          }[]
+        | null;
     }[];
-    const equipment: ScheduleEquipmentRow[] = equipmentRows.map((link) => {
-      const raw = link.tenant_equipment;
-      const eq = Array.isArray(raw) ? raw[0] : raw;
-      return {
-        equipment_id: link.equipment_id,
-        name: eq?.name ?? '—',
-        license_plate: eq?.license_plate ?? null,
-        inventory_number: eq?.inventory_number ?? null,
-      };
-    });
+    const equipment: ScheduleEquipmentRow[] = sortEquipmentByType(
+      equipmentRows.map((link) => {
+        const raw = link.tenant_equipment;
+        const eq = Array.isArray(raw) ? raw[0] : raw;
+        const typeRaw = eq?.tenant_equipment_types;
+        const type = Array.isArray(typeRaw) ? typeRaw[0] : typeRaw;
+        return {
+          equipment_id: link.equipment_id,
+          name: eq?.name ?? '—',
+          license_plate: eq?.license_plate ?? null,
+          inventory_number: eq?.inventory_number ?? null,
+          typeName: type?.name?.trim() || '—',
+          typeSortOrder: type?.sort_order ?? 9999,
+        };
+      }),
+    );
     const equipmentLabel = equipment
       .map((eq) => equipmentScheduleLabel(eq))
       .join(', ');

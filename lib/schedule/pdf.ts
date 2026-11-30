@@ -1,5 +1,6 @@
-import { PDFDocument, StandardFonts, rgb, type PDFImage, type PDFFont, type PDFPage } from 'pdf-lib';
+import { PDFDocument, StandardFonts, rgb, type PDFImage, type PDFFont, type PDFPage, type RGB } from 'pdf-lib';
 import { formatSiteAddress } from '@/lib/sites/format-address';
+import { equipmentTypePdfRgb } from '@/lib/equipment/type-display';
 import {
   collectDayBadWeatherLines,
   sortedEntryTeamDisplay,
@@ -62,7 +63,7 @@ type EntryPdfSections = {
   external: string[];
 };
 
-type EquipmentPdfLine = { text: string; size: number };
+type EquipmentPdfLine = { text: string; size: number; color: RGB };
 
 function entryPdfSections(entry: ScheduleEntryView): EntryPdfSections {
   const display = sortedEntryTeamDisplay(entry);
@@ -70,6 +71,11 @@ function entryPdfSections(entry: ScheduleEntryView): EntryPdfSections {
     team: display.members,
     external: display.external,
   };
+}
+
+function pdfColorForEquipmentType(typeName: string): RGB {
+  const { r, g, b } = equipmentTypePdfRgb(typeName);
+  return rgb(r, g, b);
 }
 
 function pushFittingChunks(text: string, font: PDFFont, size: number, maxWidth: number, lines: string[]) {
@@ -117,14 +123,15 @@ function equipmentPdfLines(
   for (const eq of equipment) {
     const name = eq.name.trim();
     if (!name) continue;
+    const color = pdfColorForEquipmentType(eq.typeName);
     for (const part of wrapTextLines(name, font, FONT_MD, maxW)) {
-      lines.push({ text: part, size: FONT_MD });
+      lines.push({ text: part, size: FONT_MD, color });
     }
     const inv = eq.inventory_number?.trim();
     if (inv) {
-      lines.push({ text: inv, size: FONT_SM });
+      lines.push({ text: inv, size: FONT_SM, color });
     } else if (eq.license_plate?.trim()) {
-      lines.push({ text: eq.license_plate.trim(), size: FONT_SM });
+      lines.push({ text: eq.license_plate.trim(), size: FONT_SM, color });
     }
   }
 
@@ -187,13 +194,20 @@ function drawCenteredText(
   font: PDFFont,
   size: number,
   truncate = true,
+  color?: RGB,
 ) {
   const trimmed = text.trim();
   if (!trimmed) return;
   const maxW = Math.max(8, cellW - 10);
   const line = truncate ? truncateToWidth(trimmed, font, size, maxW) : trimmed;
   const w = font.widthOfTextAtSize(line, size);
-  page.drawText(line, { x: cellX + Math.max(2, (cellW - w) / 2), y, size, font });
+  page.drawText(line, {
+    x: cellX + Math.max(2, (cellW - w) / 2),
+    y,
+    size,
+    font,
+    ...(color ? { color } : {}),
+  });
 }
 
 async function embedTenantLogo(
@@ -336,7 +350,7 @@ function drawEinsatztafelTable(
       drawCenteredText(page, '—', cellX, colW, equipY, font, FONT_MD);
     } else {
       for (const line of equipmentLines) {
-        drawCenteredText(page, line.text, cellX, colW, equipY, font, line.size, false);
+        drawCenteredText(page, line.text, cellX, colW, equipY, font, line.size, false, line.color);
         equipY -= EQUIP_LINE_H;
       }
     }

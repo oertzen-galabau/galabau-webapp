@@ -15,6 +15,7 @@ import {
 import { findEquipmentUsageOnPlanDates } from '@/lib/schedule/equipment-day-exclusive';
 import type { ScheduleEntryView } from '@/lib/schedule/load-plan-data';
 import { equipmentScheduleLabel } from '@/lib/equipment/labels';
+import { equipmentTypeCssClass } from '@/lib/equipment/type-display';
 import { partnerOptionLabel } from '@/lib/partners/kind';
 import { partnerSettingsListPath } from '@/lib/partners/paths';
 import type { LeaveDay } from '@/lib/schedule/conflicts';
@@ -276,7 +277,12 @@ export function ScheduleEntryDialog({
             entry?.equipment.length ? (
               <ul className="schedule-entry-readonly-equipment">
                 {entry.equipment.map((item) => (
-                  <li key={item.equipment_id}>{equipmentScheduleLabel(item)}</li>
+                  <li
+                    key={item.equipment_id}
+                    className={equipmentTypeCssClass(item.typeName)}
+                  >
+                    {equipmentScheduleLabel(item)}
+                  </li>
                 ))}
               </ul>
             ) : (

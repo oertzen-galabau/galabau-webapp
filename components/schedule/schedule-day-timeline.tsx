@@ -19,6 +19,7 @@ import {
   ScheduleDraggableEntryButton,
   ScheduleEntryDropWrap,
 } from '@/components/schedule/schedule-entry-dnd-wrap';
+import { equipmentTypeCssClass } from '@/lib/equipment/type-display';
 import { useDayTimelineCompactViewport } from '@/lib/schedule/use-day-timeline-compact';
 import {
   DAY_TIMELINE_HOURS_WIDTH_PX,
@@ -173,11 +174,9 @@ export function ScheduleDayTimeline({
                   zIndex: 10 + index,
                 };
                 const team = sortedEntryTeamDisplay(entry);
-                const equipmentNames = entry.equipment
-                  .map((eq) => eq.name.trim())
-                  .filter(Boolean);
+                const equipmentItems = entry.equipment.filter((eq) => eq.name.trim());
                 const hasTeam = team.members.length > 0 || team.external.length > 0;
-                const hasEquipment = equipmentNames.length > 0;
+                const hasEquipment = equipmentItems.length > 0;
                 const body = (
                   <>
                     <div className="schedule-day-timeline-event-head">
@@ -242,8 +241,13 @@ export function ScheduleDayTimeline({
                               />
                             ) : null}
                             <ul className="schedule-day-timeline-event-team-list schedule-day-timeline-event-team-list--equipment">
-                              {equipmentNames.map((name, lineIndex) => (
-                                <li key={`${entry.id}-eq-${lineIndex}`}>{name}</li>
+                              {equipmentItems.map((eq) => (
+                                <li
+                                  key={`${entry.id}-eq-${eq.equipment_id}`}
+                                  className={equipmentTypeCssClass(eq.typeName)}
+                                >
+                                  {eq.name.trim()}
+                                </li>
                               ))}
                             </ul>
                           </>

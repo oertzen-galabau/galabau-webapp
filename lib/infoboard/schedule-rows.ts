@@ -5,7 +5,11 @@ import {
 } from '@/lib/schedule/entry-member-labels';
 import type { ScheduleRow, ScheduleTeamLine } from '@/lib/infoboard/types';
 
-type ProfileRef = { first_name: string; last_name: string };
+type ProfileRef = {
+  first_name: string;
+  last_name: string;
+  tenant_roles?: { slug: string } | { slug: string }[] | null;
+};
 type SiteRef = { name: string; address: string | null };
 
 export type InfoboardScheduleEntryRaw = {
@@ -56,6 +60,8 @@ function teamLinesFromEntry(entry: InfoboardScheduleEntryRaw): ScheduleTeamLine[
     .map((row) => {
       const profile = asProfile(row.profiles);
       if (!profile) return null;
+      const roleRaw = profile.tenant_roles;
+      const role = Array.isArray(roleRaw) ? roleRaw[0] : roleRaw;
       return {
         user_id: row.user_id,
         first_name: profile.first_name,
@@ -63,6 +69,7 @@ function teamLinesFromEntry(entry: InfoboardScheduleEntryRaw): ScheduleTeamLine[
         leader_code: null as string | null,
         assigned: row.assigned !== false,
         bad_weather: row.bad_weather === true,
+        roleSlug: role?.slug ?? null,
       };
     })
     .filter((m): m is NonNullable<typeof m> => m != null);

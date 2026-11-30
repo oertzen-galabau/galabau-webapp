@@ -3,7 +3,6 @@
 import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
 import { canAccess, getActionContext } from '@/lib/auth/session';
-import type { PermissionKey } from '@/lib/auth/permissions';
 import {
   dataUrlToBuffer,
   parseResourceRows,
@@ -41,10 +40,14 @@ export type DailyReportFormSiteOption = {
 /** Baustellen-Liste fürs Formular bei Datumswechsel (Vorarbeiter am Tag). */
 export async function listDailyReportFormSites(logDate: string): Promise<DailyReportFormSiteOption[]> {
   const ctx = await getActionContext();
-  requirePerm(ctx, 'documentation.manage');
   const trimmed = logDate.trim();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) throw new Error('Ungültiges Datum');
   const supabase = await createClient();
+  if (!canAccess(ctx, 'documentation.manage')) {
+    const { userHasForemanDutyOnDate } = await import('@/lib/schedule/foreman-daily-report');
+    const ok = await userHasForemanDutyOnDate(supabase, ctx.tenantId, ctx.userId, trimmed);
+    if (!ok) throw new Error('Keine Berechtigung');
+  }
   const rows = await fetchSitesForDailyReportForm(
     supabase,
     ctx,
@@ -52,10 +55,6 @@ export async function listDailyReportFormSites(logDate: string): Promise<DailyRe
     'id, name, client_name, address, street, zip_code, city, latitude, longitude',
   );
   return rows as DailyReportFormSiteOption[];
-}
-
-function requirePerm(ctx: Awaited<ReturnType<typeof getActionContext>>, key: PermissionKey) {
-  if (!canAccess(ctx, key)) throw new Error('Keine Berechtigung');
 }
 
 async function requireCanManageDailyReportForSiteDate(
