@@ -1,5 +1,7 @@
 import { SchedulePlanningLoader } from '@/components/schedule/schedule-planning-loader';
 import { canAccess, requireTenantMember } from '@/lib/auth/session';
+import { BOOKING_CODES } from '@/lib/payroll/constants';
+import { loadTenantPayrollConfig, type BadWeatherConfig } from '@/lib/payroll/tenant-rules';
 import { loadSchedulePlanData } from '@/lib/schedule/load-plan-data';
 import { mondayOfWeek, todayIsoInBerlin, weekDaysFromMonday } from '@/lib/schedule/week';
 import { createClient } from '@/lib/supabase/server';
@@ -28,7 +30,12 @@ export default async function EinsatzplanungPage({ searchParams }: PageProps) {
       : weekStart;
 
   const supabase = await createClient();
-  const plan = await loadSchedulePlanData(supabase, ctx.tenant!.id, weekStart);
+  const [plan, payrollConfig] = await Promise.all([
+    loadSchedulePlanData(supabase, ctx.tenant!.id, weekStart),
+    loadTenantPayrollConfig(supabase, ctx.tenant!.id),
+  ]);
+  const badWeatherCfg = payrollConfig.rules.get('bad_weather')?.config as BadWeatherConfig | undefined;
+  const badWeatherBookingCode = badWeatherCfg?.code?.trim() || BOOKING_CODES.BAD_WEATHER;
 
   return (
     <SchedulePlanningLoader
@@ -39,6 +46,7 @@ export default async function EinsatzplanungPage({ searchParams }: PageProps) {
       currentUserId={ctx.userId}
       selectedDay={selectedDay}
       view={view}
+      badWeatherBookingCode={badWeatherBookingCode}
     />
   );
 }

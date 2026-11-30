@@ -13,6 +13,7 @@ import {
 import { enumRoleFromTenantRoleId } from '@/lib/tenant/roles';
 import { canViewAllSites, requireSiteAccess } from '@/lib/sites/access';
 import { readSiteAddressFromForm } from '@/lib/sites/format-address';
+import { siteRemoveMode } from '@/lib/sites/remove-mode';
 import { syncSiteGeocoding } from '@/lib/weather/sync-site-geocoding';
 import { resolvePartnerName } from '@/lib/actions/partners';
 import { parseSiteDocumentCategory } from '@/lib/sites/document-categories';
@@ -450,7 +451,7 @@ export async function removeSite(formData: FormData): Promise<{ action: 'archive
 
   const { data: site, error: siteError } = await supabase
     .from('sites')
-    .select('id')
+    .select('id, is_active')
     .eq('id', siteId)
     .eq('tenant_id', tenantId)
     .maybeSingle();
@@ -461,7 +462,7 @@ export async function removeSite(formData: FormData): Promise<{ action: 'archive
   const hasDocumentation = await siteHasDocumentation(supabase, siteId, tenantId);
   const hasOperationalData = await siteHasOperationalData(supabase, siteId, tenantId);
 
-  if (hasDocumentation || hasOperationalData) {
+  if (siteRemoveMode(site.is_active, hasDocumentation || hasOperationalData) === 'archive') {
     const { error } = await supabase
       .from('sites')
       .update({ is_active: false })

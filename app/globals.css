@@ -1007,6 +1007,7 @@ button[aria-busy='true'] { cursor: wait; }
 .infoboard-post-item header { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
 .infoboard-post-item header small { color: var(--text-soft); font-size: var(--text-caption); white-space: nowrap; }
 .infoboard-post-item p { margin: 0 0 8px; color: var(--text-soft); font-size: var(--text-ui); line-height: 1.45; }
+.infoboard-post-author { display: block; margin-top: -4px; color: var(--text-soft); font-size: var(--text-caption); }
 .infoboard-post-item-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
 .infoboard-post-item-meta { display: flex; flex-shrink: 0; align-items: center; gap: 8px; }
 .infoboard-post-create { width: auto; min-height: 0; padding: 0; font-size: var(--text-caption); }
@@ -5453,6 +5454,9 @@ a.site-doc-photo-title:hover { color: var(--brand); text-decoration: underline; 
   margin-top: 8px;
   grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
 }
+.schedule-entry-form-section .schedule-entry-equipment-checkboxes {
+  grid-template-columns: 1fr;
+}
 .schedule-entry-external-extra { margin-top: 12px; display: grid; gap: 6px; }
 .schedule-entry-dialog-actions {
   flex-wrap: wrap;
@@ -5654,10 +5658,10 @@ a.site-doc-photo-title:hover { color: var(--brand); text-decoration: underline; 
 }
 .schedule-day-timeline-scroll {
   max-height: min(72vh, 840px);
-  overflow-x: hidden;
-  overflow-y: auto;
+  overflow: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
+  scrollbar-gutter: stable;
 }
 .schedule-day-timeline-inner {
   display: flex;
@@ -5666,6 +5670,8 @@ a.site-doc-photo-title:hover { color: var(--brand); text-decoration: underline; 
   min-width: 100%;
 }
 .schedule-day-timeline-hours {
+  position: sticky;
+  left: 0;
   flex: none;
   width: 52px;
   padding: 0 8px 0 4px;
@@ -5674,18 +5680,12 @@ a.site-doc-photo-title:hover { color: var(--brand); text-decoration: underline; 
   color: var(--text-soft);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
-  z-index: 2;
+  z-index: 4;
 }
 .schedule-day-timeline-grid-scroll {
   flex: 1;
   min-width: 0;
-  overflow-x: auto;
-  overflow-y: hidden;
-  overscroll-behavior-x: contain;
-  -webkit-overflow-scrolling: touch;
-}
-.schedule-day-timeline-grid-scroll--wide {
-  scrollbar-gutter: stable;
+  overflow: visible;
 }
 .schedule-day-timeline-hour-label {
   display: flex;
@@ -5699,9 +5699,6 @@ a.site-doc-photo-title:hover { color: var(--brand); text-decoration: underline; 
   width: 100%;
   min-width: 100%;
   box-sizing: border-box;
-}
-.schedule-day-timeline-grid--scroll-x {
-  min-width: 100%;
 }
 .schedule-day-timeline-hour-row {
   position: absolute;
@@ -5857,6 +5854,13 @@ button.schedule-day-timeline-event {
 .schedule-day-timeline-event-team-list-item--foreman {
   font-weight: 600;
 }
+.schedule-day-bad-weather {
+  margin-top: 1rem;
+}
+.schedule-day-bad-weather-title {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
 .schedule-day-timeline-event-team-sep {
   flex: none;
   height: 0;
@@ -5919,7 +5923,7 @@ button.schedule-day-timeline-event {
   .schedule-day-tab { flex: none; min-width: 56px; }
   .schedule-day-board { grid-template-columns: 1fr; }
   .schedule-day-timeline-scroll { max-height: min(65vh, 720px); }
-  .schedule-day-timeline-hours { width: 44px; font-size: 10px; }
+  .schedule-day-timeline-hours { font-size: 10px; }
 }
 
 /* Abwesenheit – Teamkalender */

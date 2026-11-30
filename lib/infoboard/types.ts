@@ -124,6 +124,7 @@ export type InfoboardPostRow = {
   postType: string;
   publishedAt: string | null;
   createdAt: string;
+  authorName: string | null;
   isUnread: boolean;
   isImportant: boolean;
   importantUntil: string | null;

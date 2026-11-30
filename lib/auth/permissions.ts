@@ -270,6 +270,24 @@ export function expandPermissions(keys: PermissionKey[]): Set<PermissionKey> {
   return result;
 }
 
+/** Toggle one key: checking expands implies; unchecking also drops dependents. */
+export function togglePermission(
+  current: Iterable<PermissionKey>,
+  key: PermissionKey,
+  checked: boolean,
+): Set<PermissionKey> {
+  const next = new Set(current);
+  if (checked) {
+    expandPermissions([key]).forEach((k) => next.add(k));
+    return next;
+  }
+  next.delete(key);
+  for (const other of [...next]) {
+    if (expandPermissions([other]).has(key)) next.delete(other);
+  }
+  return next;
+}
+
 export function allPermissionKeys(): Set<PermissionKey> {
   return expandPermissions([...PERMISSION_KEYS]);
 }

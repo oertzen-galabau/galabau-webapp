@@ -43,6 +43,8 @@ type Props = {
   canEditBookings: boolean;
   payrollFlags?: { lkw_hours?: boolean };
   isBadWeatherDay?: boolean;
+  /** Schlechtwetter im Einsatzplan für diesen Tag */
+  planBadWeather?: boolean;
   tenantConfig: SerializableTenantPayrollConfig;
   rejectionTemplates: TimeRejectionTemplate[];
 };
@@ -61,9 +63,11 @@ export function TimeApprovalRow({
   canEditBookings,
   payrollFlags,
   isBadWeatherDay,
+  planBadWeather = false,
   tenantConfig,
   rejectionTemplates,
 }: Props) {
+  const showKugConfirm = entry.bad_weather_claimed === true || planBadWeather;
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [expanded, setExpanded] = useState(false);
@@ -89,7 +93,7 @@ export function TimeApprovalRow({
     entry,
     segments: entry.segments ?? [],
     payrollFlags,
-    isBadWeatherDay,
+    isBadWeatherDay: Boolean(isBadWeatherDay || planBadWeather),
     tenantConfig: deserializeTenantConfig(tenantConfig),
   });
 
@@ -134,7 +138,7 @@ export function TimeApprovalRow({
         <td>{formatMinutes(entry.work_minutes)}</td>
         <td>{driverTripLabel(entry)}</td>
         <td className="data-table-col--optional">
-          {entry.bad_weather_claimed ? 'Gemeldet' : '—'}
+          {entry.bad_weather_claimed ? 'Gemeldet' : planBadWeather ? 'Plan' : '—'}
         </td>
         <td>
           <button type="button" className="text-button" onClick={() => setExpanded((v) => !v)}>
@@ -151,7 +155,7 @@ export function TimeApprovalRow({
               }}
             >
               <input type="hidden" name="id" value={entry.id} />
-              {entry.bad_weather_claimed ? (
+              {showKugConfirm ? (
                 <label className="time-approve-kug input-form-checkbox">
                   <input type="checkbox" name="bad_weather_confirmed" defaultChecked />
                   KUG bestätigen
@@ -183,9 +187,11 @@ export function TimeApprovalRow({
                 {actionError}
               </p>
             ) : null}
-            {entry.bad_weather_claimed ? (
+            {showKugConfirm ? (
               <p className="muted" style={{ marginBottom: 8 }}>
-                Mitarbeiter meldet Schlechtwetter (KUG). Bitte bei Freigabe bestätigen oder abwählen.
+                {entry.bad_weather_claimed
+                  ? 'Mitarbeiter meldet Schlechtwetter (KUG). Bitte bei Freigabe bestätigen oder abwählen.'
+                  : 'Im Einsatzplan als Schlechtwetter markiert. Bitte bei Freigabe bestätigen oder abwählen.'}
               </p>
             ) : null}
 

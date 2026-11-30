@@ -1,4 +1,5 @@
 import {
+  formatMemberPlanLabel,
   formatMemberShortName,
   sortedEntryTeamDisplay,
 } from '@/lib/schedule/entry-member-labels';
@@ -15,7 +16,12 @@ export type InfoboardScheduleEntryRaw = {
   foreman_user_id: string | null;
   external_workers_text?: string | null;
   sites: unknown;
-  schedule_entry_members?: { user_id: string; profiles: unknown }[] | null;
+  schedule_entry_members?: {
+    user_id: string;
+    assigned?: boolean | null;
+    bad_weather?: boolean | null;
+    profiles: unknown;
+  }[] | null;
 };
 
 export type InfoboardAppointmentRaw = {
@@ -54,13 +60,12 @@ function teamLinesFromEntry(entry: InfoboardScheduleEntryRaw): ScheduleTeamLine[
         user_id: row.user_id,
         first_name: profile.first_name,
         last_name: profile.last_name,
-        leader_code: null,
+        leader_code: null as string | null,
+        assigned: row.assigned !== false,
+        bad_weather: row.bad_weather === true,
       };
     })
-    .filter(
-      (m): m is { user_id: string; first_name: string; last_name: string; leader_code: null } =>
-        m != null,
-    );
+    .filter((m): m is NonNullable<typeof m> => m != null);
 
   const foremanId = entry.foreman_user_id;
   const foremanMember = foremanId ? members.find((m) => m.user_id === foremanId) : null;
@@ -80,7 +85,7 @@ function teamLinesFromEntry(entry: InfoboardScheduleEntryRaw): ScheduleTeamLine[
 
   const lines: ScheduleTeamLine[] = [];
   for (const line of display.members) {
-    const member = members.find((m) => formatMemberShortName(m) === line.text);
+    const member = members.find((m) => formatMemberPlanLabel(m) === line.text);
     lines.push({
       text: line.text,
       isForeman: line.isForeman,

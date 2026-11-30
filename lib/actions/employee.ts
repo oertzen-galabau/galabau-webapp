@@ -52,6 +52,7 @@ import {
   type BadWeatherConfig,
 } from '@/lib/payroll/tenant-rules';
 import { isBadWeatherSeason } from '@/lib/payroll/constants';
+import { hasPlanBadWeather } from '@/lib/schedule/plan-bad-weather';
 import type { DriverTrip, TimeEntryApprovalStatus } from '@/lib/types/database';
 import { isDriverFlagFromTrip, parseDriverTrip } from '@/lib/time-tracking/driver-trip';
 import {
@@ -516,7 +517,9 @@ export async function approveTimeEntry(formData: FormData) {
   if (fetchError || !entry) throw new Error(fetchError?.message ?? 'Eintrag nicht gefunden.');
   if (entry.approval_status !== 'pending') throw new Error('Nur offene Freigaben können genehmigt werden.');
 
-  const badWeatherConfirmed = entry.bad_weather_claimed
+  const planBadWeather = await hasPlanBadWeather(supabase, tenantId, entry.user_id, entry.work_date);
+  const canConfirmBadWeather = entry.bad_weather_claimed === true || planBadWeather;
+  const badWeatherConfirmed = canConfirmBadWeather
     ? formData.get('bad_weather_confirmed') === 'on'
     : null;
 

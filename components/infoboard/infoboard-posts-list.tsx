@@ -86,6 +86,9 @@ export function InfoboardPostListItem({
         </div>
       </header>
       <p>{post.content}</p>
+      {post.authorName ? (
+        <small className="infoboard-post-author">Von {post.authorName}</small>
+      ) : null}
     </article>
   );
 }

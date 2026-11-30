@@ -1,9 +1,11 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  mergeContactsWithConversations,
   patchContactListFromMessageInsert,
   patchContactListFromMessageRead,
   type ContactWithSummary,
+  type ConversationSummary,
 } from '@/lib/messages/conversations';
 
 const me = 'user-me';
@@ -72,6 +74,28 @@ describe('patchContactListFromMessageInsert', () => {
     assert.equal(aliceRow?.lastMessage, 'Ping');
     assert.equal(aliceRow?.unreadCount, 0);
     assert.equal(next[0]?.id, alice);
+  });
+});
+
+describe('mergeContactsWithConversations', () => {
+  it('behält Conversations ohne Team-Member als Stub (Unread bleibt sichtbar)', () => {
+    const summaries: ConversationSummary[] = [
+      {
+        contactId: 'orphan-superadmin',
+        lastMessage: 'Dein Antrag wurde genehmigt.',
+        lastMessageAt: '2026-11-20T08:12:45.000Z',
+        lastMessageSenderId: 'orphan-superadmin',
+        unreadCount: 1,
+        latestUnreadMessage: 'Dein Antrag wurde genehmigt.',
+        latestUnreadAt: '2026-11-20T08:12:45.000Z',
+      },
+    ];
+
+    const merged = mergeContactsWithConversations([], summaries, me);
+    assert.equal(merged.length, 1);
+    assert.equal(merged[0]?.id, 'orphan-superadmin');
+    assert.equal(merged[0]?.unreadCount, 1);
+    assert.equal(merged[0]?.first_name, 'Unbekannt');
   });
 });
 

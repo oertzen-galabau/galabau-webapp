@@ -21,6 +21,7 @@ import { loadPartnerCatalog } from '@/lib/partners/load-catalog';
 import { mapSiteSuppliers } from '@/lib/sites/map-site-suppliers';
 import { userCanAccessSite } from '@/lib/sites/access';
 import { formatSiteAddress } from '@/lib/sites/format-address';
+import { siteRemoveMode } from '@/lib/sites/remove-mode';
 import {
   loadForemanOptions,
   loadSiteManagerOptions,
@@ -308,7 +309,10 @@ export default async function BaustelleDetailPage({ params }: { params: Promise<
     (documents?.length ?? 0) > 0 || dailyLogCount > 0 || reportCount > 0;
   const hasOperationalData =
     timeEntryCount > 0 || assignmentCount > 0 || badWeatherCount > 0 || segmentCount > 0;
-  const removeMode = hasDocumentation || hasOperationalData ? 'archive' : 'delete';
+  const removeMode = siteRemoveMode(
+    site.is_active,
+    hasDocumentation || hasOperationalData,
+  );
 
   const docPaths = (documents ?? []).map((d) => d.file_url).filter(Boolean) as string[];
   const signedUrls = await getSignedFileUrls(tenantId, 'site-documents', docPaths);
@@ -330,7 +334,7 @@ export default async function BaustelleDetailPage({ params }: { params: Promise<
           <h1>{site.name}</h1>
           <p>{formatSiteAddress(site) ?? '—'} · Kunde: {site.client_name ?? '—'}</p>
         </div>
-        {canManage && site.is_active && (
+        {canManage && (
           <SiteDeleteButton siteId={id} siteName={site.name} mode={removeMode} />
         )}
       </div>

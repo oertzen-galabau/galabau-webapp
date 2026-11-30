@@ -10,7 +10,7 @@ export type PlannedDaySite = {
 type ScheduleRow = {
   site_id: string;
   foreman_user_id: string | null;
-  schedule_entry_members: { user_id: string }[] | null;
+  schedule_entry_members: { user_id: string; assigned?: boolean | null }[] | null;
   sites:
     | { name: string; default_travel_minutes: number }
     | { name: string; default_travel_minutes: number }[]
@@ -39,7 +39,7 @@ export async function getPlannedDaySitesForUser(
   const { data, error } = await supabase
     .from('schedule_entries')
     .select(
-      'site_id, foreman_user_id, schedule_entry_members(user_id), sites(name, default_travel_minutes)',
+      'site_id, foreman_user_id, schedule_entry_members(user_id, assigned), sites(name, default_travel_minutes)',
     )
     .eq('tenant_id', tenantId)
     .lte('start_date', workDate)
@@ -51,7 +51,9 @@ export async function getPlannedDaySitesForUser(
   const bySiteId = new Map<string, PlannedDaySite>();
   for (const row of rows) {
     const memberIds = memberUserIdsIncludingForeman(
-      (row.schedule_entry_members ?? []).map((m) => m.user_id),
+      (row.schedule_entry_members ?? [])
+        .filter((m) => m.assigned !== false)
+        .map((m) => m.user_id),
       row.foreman_user_id,
     );
     if (!memberIds.includes(userId)) continue;

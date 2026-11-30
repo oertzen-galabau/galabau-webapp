@@ -9,7 +9,7 @@ export type ScheduleEntryRow = {
   external_workers_text: string | null;
   notes: string | null;
   sort_order: number;
-  schedule_entry_members?: { user_id: string }[];
+  schedule_entry_members?: { user_id: string; assigned: boolean; bad_weather: boolean }[];
   schedule_entry_equipment?: { equipment_id: string }[];
 };
 
@@ -21,9 +21,16 @@ export function normalizeScheduleEntryCopyRow(row: Record<string, unknown>): Sch
         .map((item) => {
           if (!item || typeof item !== 'object' || !('user_id' in item)) return null;
           const user_id = String(item.user_id).trim();
-          return user_id ? { user_id } : null;
+          if (!user_id) return null;
+          const assigned = (item as { assigned?: boolean }).assigned !== false;
+          const bad_weather = (item as { bad_weather?: boolean }).bad_weather === true;
+          if (!assigned && !bad_weather) return null;
+          return { user_id, assigned, bad_weather };
         })
-        .filter((item): item is { user_id: string } => item !== null)
+        .filter(
+          (item): item is { user_id: string; assigned: boolean; bad_weather: boolean } =>
+            item !== null,
+        )
     : [];
 
   const equipmentRaw = row.schedule_entry_equipment;
@@ -71,15 +78,17 @@ async function replaceScheduleEntryMembers(
   supabase: SupabaseClient,
   tenantId: string,
   entryId: string,
-  memberUserIds: string[],
+  members: { user_id: string; assigned: boolean; bad_weather: boolean }[],
 ) {
   await supabase.from('schedule_entry_members').delete().eq('schedule_entry_id', entryId);
-  if (!memberUserIds.length) return;
+  if (!members.length) return;
   const { error } = await supabase.from('schedule_entry_members').insert(
-    memberUserIds.map((user_id) => ({
+    members.map((m) => ({
       tenant_id: tenantId,
       schedule_entry_id: entryId,
-      user_id,
+      user_id: m.user_id,
+      assigned: m.assigned,
+      bad_weather: m.bad_weather,
     })),
   );
   if (error) throw new Error(error.message);
@@ -114,9 +123,9 @@ async function applyEntryRelations(
   planDate: string,
   row: ScheduleEntryRow,
 ) {
-  const memberUserIds = (row.schedule_entry_members ?? []).map((m) => m.user_id);
+  const members = row.schedule_entry_members ?? [];
   const equipmentIds = (row.schedule_entry_equipment ?? []).map((e) => e.equipment_id);
-  await replaceScheduleEntryMembers(supabase, tenantId, entryId, memberUserIds);
+  await replaceScheduleEntryMembers(supabase, tenantId, entryId, members);
   await replaceScheduleEntryEquipment(supabase, tenantId, entryId, planDate, equipmentIds);
 }
 

@@ -24,6 +24,18 @@ export type ConversationSummary = {
 
 export type ContactWithSummary = ChatContact & Partial<ConversationSummary>;
 
+/** Fallback, wenn Absender nicht im Mandanten-Team liegt (z. B. Superadmin). */
+export function stubChatContact(id: string): ChatContact {
+  return {
+    id,
+    first_name: 'Unbekannt',
+    last_name: '',
+    email: '',
+    job_title: null,
+    roleName: null,
+  };
+}
+
 type MessageListPatch = Pick<
   Message,
   'sender_id' | 'recipient_id' | 'body' | 'created_at' | 'read_at'
@@ -165,13 +177,11 @@ export function mergeContactsWithConversations(
   currentUserId: string,
 ): Array<ChatContact & Partial<ConversationSummary>> {
   const summaryByContact = new Map(summaries.map((s) => [s.contactId, s]));
-  const withConversation = summaries
-    .map((summary) => {
-      const member = members.find((m) => m.id === summary.contactId);
-      if (!member) return null;
-      return { ...member, ...summary };
-    })
-    .filter(Boolean) as Array<ChatContact & ConversationSummary>;
+  const withConversation = summaries.map((summary) => {
+    const member = members.find((m) => m.id === summary.contactId);
+    // shortcut: ohne Member-Profil Stub, sonst verschwindet Unread im Badge-Zähler
+    return { ...(member ?? stubChatContact(summary.contactId)), ...summary };
+  });
 
   withConversation.sort((a, b) => {
     const aUnread = a.unreadCount > 0 ? 1 : 0;

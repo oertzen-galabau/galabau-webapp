@@ -39,6 +39,10 @@ import {
   publishScheduleWeek,
 } from '@/lib/actions/schedule';
 import { scheduleEntryPhase } from '@/lib/schedule/entry-phase';
+import {
+  collectDayBadWeatherLines,
+  formatMemberPlanLabel,
+} from '@/lib/schedule/entry-member-labels';
 import type { SchedulePlanData } from '@/lib/schedule/load-plan-data';
 import { reorderEntryIds, sortScheduleEntriesForDisplay } from '@/lib/schedule/entry-sort';
 import {
@@ -61,6 +65,7 @@ type Props = {
   currentUserId: string;
   selectedDay: string;
   view: 'week' | 'day';
+  badWeatherBookingCode?: string;
 };
 
 type DragPayload =
@@ -249,7 +254,7 @@ function EntryCard({
       <strong>{entry.site.name}</strong>
       <small>{entry.start_time}–{entry.end_time}</small>
       <small>
-        {entry.members.map((m) => `${m.first_name} ${m.last_name.charAt(0)}.`).join(', ') || '—'}
+        {entry.members.map((m) => formatMemberPlanLabel(m)).join(', ') || '—'}
         {entry.external_workers_text ? ` · ${entry.external_workers_text}` : ''}
       </small>
       {entry.equipmentLabel ? <small className="schedule-entry-equipment">{entry.equipmentLabel}</small> : null}
@@ -286,6 +291,7 @@ export function SchedulePlanningClient({
   currentUserId,
   selectedDay,
   view,
+  badWeatherBookingCode = '8110',
 }: Props) {
   const router = useRouter();
   const { navigate, isBusy: navigationBusy } = useNavigationPending();
@@ -384,6 +390,10 @@ export function SchedulePlanningClient({
 
   const dayEntries = useMemo(
     () => sortScheduleEntriesForDisplay(plan.entries.filter((e) => e.start_date === selectedDay)),
+    [plan.entries, selectedDay],
+  );
+  const dayBadWeatherLines = useMemo(
+    () => collectDayBadWeatherLines(plan.entries, selectedDay),
     [plan.entries, selectedDay],
   );
   const selectedDayPublished = plan.publishedByDay[selectedDay] ?? false;
@@ -976,6 +986,21 @@ export function SchedulePlanningClient({
               conflictEntryIds={conflictEntryIds}
               onEdit={openEdit}
             />
+            {dayBadWeatherLines.length > 0 ? (
+              <section className="schedule-day-bad-weather panel" aria-label="Schlechtwetter">
+                <h2 className="schedule-day-bad-weather-title">
+                  Schlechtwetter ({badWeatherBookingCode})
+                </h2>
+                <ul className="simple-list">
+                  {dayBadWeatherLines.map((line) => (
+                    <li key={line.userId}>
+                      {line.name}
+                      <span className="muted"> · {line.siteName}</span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
           </DroppableDay>
         )}
         <DragOverlay dropAnimation={null}>
@@ -1060,6 +1085,7 @@ export function SchedulePlanningClient({
           defaultDay={dialogDefaults.day ?? selectedDay}
           weekDays={plan.weekDays}
           readOnly={!canManage}
+          badWeatherBookingCode={badWeatherBookingCode}
         />
       ) : null}
     </div>

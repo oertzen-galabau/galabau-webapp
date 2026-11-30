@@ -46,6 +46,8 @@ type Props = {
   weekDays?: string[];
   /** Nur ansehen (Mitarbeiter ohne schedule.manage) */
   readOnly?: boolean;
+  /** Buchungsnummer Schlechtwetter aus Lohnregeln (Anzeige) */
+  badWeatherBookingCode?: string;
 };
 
 export function ScheduleEntryDialog({
@@ -63,11 +65,13 @@ export function ScheduleEntryDialog({
   defaultDay,
   weekDays,
   readOnly = false,
+  badWeatherBookingCode = '8110',
 }: Props) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
-  const initialMemberIds = entry?.members.map((m) => m.user_id) ?? [];
+  const initialMemberIds = entry?.members.filter((m) => m.assigned).map((m) => m.user_id) ?? [];
+  const initialBadWeatherIds = entry?.members.filter((m) => m.bad_weather).map((m) => m.user_id) ?? [];
   const equipmentSet = new Set(entry?.equipment.map((e) => e.equipment_id) ?? []);
   const externalInitial = useMemo(
     () => parseExternalWorkersText(entry?.external_workers_text, subcontractors),
@@ -225,10 +229,15 @@ export function ScheduleEntryDialog({
                 {entry.members.map((m) => {
                   const name = `${m.first_name} ${m.last_name}`.trim();
                   const isForeman = entry.foreman_user_id === m.user_id;
+                  const bits = [
+                    !m.assigned && m.bad_weather ? 'nur SW' : null,
+                    m.assigned && m.bad_weather ? 'SW' : null,
+                    isForeman ? 'Vorarbeiter' : null,
+                  ].filter(Boolean);
                   return (
                     <li key={m.user_id}>
                       {name}
-                      {isForeman ? ' (Vorarbeiter)' : ''}
+                      {bits.length ? ` (${bits.join(', ')})` : ''}
                     </li>
                   );
                 })}
@@ -240,6 +249,7 @@ export function ScheduleEntryDialog({
             <>
               <p className="muted schedule-entry-foreman-hint">
                 Der gewählte Vorarbeiter ist für den Tagesbericht an diesem Tag verantwortlich.
+                Schlechtwetter nutzt Buchungsnummer {badWeatherBookingCode}.
               </p>
               <ScheduleMemberPicker
                 key={formKey}
@@ -248,7 +258,9 @@ export function ScheduleEntryDialog({
                 planDates={planDates.length ? planDates : initialPlanDays}
                 leaveDays={leaveDays}
                 initialSelectedIds={initialMemberIds}
+                initialBadWeatherIds={initialBadWeatherIds}
                 initialForemanId={entry?.foreman_user_id ?? null}
+                badWeatherBookingCode={badWeatherBookingCode}
                 disabled={fieldsDisabled}
               />
             </>
@@ -276,7 +288,7 @@ export function ScheduleEntryDialog({
               <Link href={partnerSettingsListPath('fahrzeuge')}>Stammdaten pflegen</Link>
             </p>
           ) : (
-            <div className="input-form-checkboxes">
+            <div className="input-form-checkboxes schedule-entry-equipment-checkboxes">
               {equipment.map((item) => {
                 const usageElsewhere = findEquipmentUsageOnPlanDates(
                   entries,

@@ -16,7 +16,9 @@ type Props = {
   planDates: string[];
   leaveDays: LeaveDay[];
   initialSelectedIds: string[];
+  initialBadWeatherIds?: string[];
   initialForemanId: string | null;
+  badWeatherBookingCode?: string;
   disabled?: boolean;
 };
 
@@ -26,7 +28,9 @@ export function ScheduleMemberPicker({
   planDates,
   leaveDays,
   initialSelectedIds,
+  initialBadWeatherIds = [],
   initialForemanId,
+  badWeatherBookingCode = '8110',
   disabled,
 }: Props) {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => {
@@ -34,6 +38,7 @@ export function ScheduleMemberPicker({
     if (initialForemanId) next.add(initialForemanId);
     return next;
   });
+  const [badWeatherIds, setBadWeatherIds] = useState<Set<string>>(() => new Set(initialBadWeatherIds));
   const [foremanId, setForemanId] = useState<string | null>(initialForemanId);
 
   const visibleEmployees = useMemo(
@@ -66,6 +71,15 @@ export function ScheduleMemberPicker({
     }
   }
 
+  function toggleBadWeather(id: string, checked: boolean) {
+    setBadWeatherIds((prev) => {
+      const next = new Set(prev);
+      if (checked) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
+
   function toggleForeman(id: string, checked: boolean) {
     if (checked) {
       setForemanId(id);
@@ -79,7 +93,8 @@ export function ScheduleMemberPicker({
     }
   }
 
-  const hiddenSelectedCount = [...selectedIds].filter(
+  const trackedIds = new Set([...selectedIds, ...badWeatherIds]);
+  const hiddenSelectedCount = [...trackedIds].filter(
     (id) => !visibleEmployees.some((e) => e.id === id),
   ).length;
 
@@ -100,6 +115,17 @@ export function ScheduleMemberPicker({
               onChange={(ev) => toggleMember(e.id, ev.target.checked)}
               disabled={disabled}
               aria-label={`${name} einplanen`}
+            />
+          </label>
+        </td>
+        <td className="schedule-member-table-check">
+          <label className="schedule-member-table-checkbox">
+            <input
+              type="checkbox"
+              checked={badWeatherIds.has(e.id)}
+              onChange={(ev) => toggleBadWeather(e.id, ev.target.checked)}
+              disabled={disabled}
+              aria-label={`${name} Schlechtwetter`}
             />
           </label>
         </td>
@@ -136,6 +162,12 @@ export function ScheduleMemberPicker({
                 Einplanen
               </th>
               <th scope="col" className="schedule-member-table-check">
+                Schlechtwetter
+                <span className="muted" style={{ display: 'block', fontWeight: 400, fontSize: '0.75em' }}>
+                  {badWeatherBookingCode}
+                </span>
+              </th>
+              <th scope="col" className="schedule-member-table-check">
                 Vorarbeiter
               </th>
             </tr>
@@ -144,7 +176,7 @@ export function ScheduleMemberPicker({
             {employeeGroups.map((group) => (
               <Fragment key={group.key}>
                 <tr className="schedule-member-table-group-row">
-                  <th colSpan={3} scope="rowgroup">
+                  <th colSpan={4} scope="rowgroup">
                     {group.label}
                   </th>
                 </tr>
@@ -161,7 +193,10 @@ export function ScheduleMemberPicker({
       </div>
 
       {[...selectedIds].map((id) => (
-        <input key={id} type="hidden" name="member_user_id[]" value={id} />
+        <input key={`m-${id}`} type="hidden" name="member_user_id[]" value={id} />
+      ))}
+      {[...badWeatherIds].map((id) => (
+        <input key={`sw-${id}`} type="hidden" name="bad_weather_user_id[]" value={id} />
       ))}
       <input type="hidden" name="foreman_user_id" value={foremanId ?? ''} />
     </div>

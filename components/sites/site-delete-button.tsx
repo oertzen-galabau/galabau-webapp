@@ -55,7 +55,7 @@ export function SiteDeleteButton({ siteId, siteName, mode }: Props) {
           error ??
           (isComplete
             ? 'Die Baustelle wird als abgeschlossen markiert und verschwindet aus der aktiven Liste. Dokumentation, Zeiten und verknüpfte Daten bleiben erhalten und sind weiter einsehbar.'
-            : 'Diese Baustelle wurde noch nicht genutzt und wird dauerhaft gelöscht. Diese Aktion kann nicht rückgängig gemacht werden.')
+            : 'Die Baustelle wird dauerhaft gelöscht. Dokumentation und Dateien werden mitgelöscht; Zeiten bleiben ggf. ohne Baustellenbezug. Diese Aktion kann nicht rückgängig gemacht werden.')
         }
         confirmLabel={isComplete ? 'Abschließen' : 'Endgültig löschen'}
         onConfirm={confirmRemove}

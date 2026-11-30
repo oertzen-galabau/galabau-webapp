@@ -9,6 +9,7 @@ import {
 import { equipmentScheduleLabel } from '@/lib/equipment/labels';
 import { leaderCodeForProfile } from '@/lib/schedule/leader-code';
 import { isWeekFullyPublished } from '@/lib/schedule/day-publication';
+import { sortEquipmentCatalogByType } from '@/lib/schedule/sort-equipment-catalog';
 import { addDays, mondayOfWeek, weekDaysFromMonday } from '@/lib/schedule/week';
 import { todayWorkDate } from '@/lib/time-tracking/work-day';
 import type { Profile, ScheduleEntry, Site, TenantWorkArea } from '@/lib/types/database';
@@ -18,6 +19,8 @@ export type ScheduleMemberRow = {
   first_name: string;
   last_name: string;
   leader_code: string | null;
+  assigned: boolean;
+  bad_weather: boolean;
 };
 
 export type ScheduleEquipmentRow = {
@@ -99,7 +102,7 @@ export async function loadSchedulePlanData(
       .select(`
         *,
         sites(id, name, responsible_user_id, site_manager_user_id, street, zip_code, city, address),
-        schedule_entry_members(user_id, profiles(first_name, last_name, leader_code)),
+        schedule_entry_members(user_id, assigned, bad_weather, profiles(first_name, last_name, leader_code)),
         schedule_entry_equipment(
           equipment_id,
           tenant_equipment(id, name, license_plate, inventory_number)
@@ -145,7 +148,9 @@ export async function loadSchedulePlanData(
       .order('name'),
     supabase
       .from('tenant_equipment')
-      .select('id, name, license_plate, inventory_number')
+      .select(
+        'id, name, license_plate, inventory_number, tenant_equipment_types ( name, sort_order )',
+      )
       .eq('tenant_id', tenantId)
       .eq('is_active', true)
       .neq('status', 'retired')
@@ -218,6 +223,8 @@ export async function loadSchedulePlanData(
       : null;
     const memberRows = (row.schedule_entry_members ?? []) as {
       user_id: string;
+      assigned?: boolean | null;
+      bad_weather?: boolean | null;
       profiles: ScheduleMemberRow | ScheduleMemberRow[] | null;
     }[];
     const members: ScheduleMemberRow[] = memberRows.map((m) => {
@@ -227,6 +234,8 @@ export async function loadSchedulePlanData(
         first_name: p?.first_name ?? '',
         last_name: p?.last_name ?? '',
         leader_code: p?.leader_code ?? null,
+        assigned: m.assigned !== false,
+        bad_weather: m.bad_weather === true,
       };
     });
     const managerUserId = site?.site_manager_user_id ?? null;
@@ -286,6 +295,7 @@ export async function loadSchedulePlanData(
   const equipmentSlots: ScheduleEquipmentSlot[] = [];
   for (const entry of entries) {
     for (const m of entry.members) {
+      if (!m.assigned) continue;
       slots.push({
         entryId: entry.id,
         userId: m.user_id,
@@ -345,7 +355,7 @@ export async function loadSchedulePlanData(
     workAreas: workAreasRaw ?? [],
     foremen,
     subcontractors: subcontractorsRaw ?? [],
-    equipment: equipmentCatalog ?? [],
+    equipment: sortEquipmentCatalogByType(equipmentCatalog ?? []),
     leaveDays,
     timeConflicts,
     equipmentConflicts,

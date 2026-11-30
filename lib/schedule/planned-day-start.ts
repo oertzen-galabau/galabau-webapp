@@ -17,7 +17,7 @@ type ScheduleRow = {
   start_date: string;
   end_date: string;
   foreman_user_id: string | null;
-  schedule_entry_members: { user_id: string }[] | null;
+  schedule_entry_members: { user_id: string; assigned?: boolean | null }[] | null;
   sites: { name: string } | { name: string }[] | null;
 };
 
@@ -38,7 +38,7 @@ export async function getPlannedDayStartForUser(
   const { data, error } = await supabase
     .from('schedule_entries')
     .select(
-      'id, site_id, start_time, end_time, start_date, end_date, foreman_user_id, schedule_entry_members(user_id), sites(name)',
+      'id, site_id, start_time, end_time, start_date, end_date, foreman_user_id, schedule_entry_members(user_id, assigned), sites(name)',
     )
     .eq('tenant_id', tenantId)
     .lte('start_date', workDate)
@@ -52,7 +52,9 @@ export async function getPlannedDayStartForUser(
 
   for (const row of rows) {
     const memberIds = memberUserIdsIncludingForeman(
-      (row.schedule_entry_members ?? []).map((m) => m.user_id),
+      (row.schedule_entry_members ?? [])
+        .filter((m) => m.assigned !== false)
+        .map((m) => m.user_id),
       row.foreman_user_id,
     );
     if (!memberIds.includes(userId)) continue;

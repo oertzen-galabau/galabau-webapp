@@ -1,13 +1,19 @@
-import type { ScheduleEntryView } from '@/lib/schedule/load-plan-data';
+import type { ScheduleEntryView, ScheduleMemberRow } from '@/lib/schedule/load-plan-data';
 
 export function formatMemberShortName(member: { first_name: string; last_name: string }): string {
   const initial = member.last_name.trim().charAt(0);
   return initial ? `${member.first_name} ${initial}.` : member.first_name;
 }
 
+export function formatMemberPlanLabel(member: Pick<ScheduleMemberRow, 'first_name' | 'last_name' | 'bad_weather'>): string {
+  const base = formatMemberShortName(member);
+  return member.bad_weather ? `${base} (SW)` : base;
+}
+
 export type EntryTeamMemberLine = {
   text: string;
   isForeman: boolean;
+  isBadWeather: boolean;
 };
 
 export type EntryTeamDisplay = {
@@ -24,6 +30,10 @@ function externalWorkerLines(text: string | null | undefined): string[] {
     .filter(Boolean);
 }
 
+function memberIsListed(member: ScheduleMemberRow): boolean {
+  return member.assigned || member.bad_weather;
+}
+
 /** Vorarbeiter zuerst, übriges Team nach Vorname (de); Subunternehmer getrennt. */
 export function sortedEntryTeamDisplay(
   entry: Pick<ScheduleEntryView, 'members' | 'foreman' | 'external_workers_text'> & {
@@ -31,23 +41,41 @@ export function sortedEntryTeamDisplay(
   },
 ): EntryTeamDisplay {
   const foremanId = entry.foreman?.id ?? entry.foreman_user_id ?? null;
-  const rest = entry.members
+  const listed = entry.members.filter(memberIsListed);
+  const rest = listed
     .filter((m) => m.user_id !== foremanId)
     .sort((a, b) => a.first_name.localeCompare(b.first_name, 'de'));
 
   const members: EntryTeamMemberLine[] = [];
 
   if (entry.foreman) {
-    members.push({ text: formatMemberShortName(entry.foreman), isForeman: true });
+    const foremanMember = listed.find((m) => m.user_id === foremanId);
+    members.push({
+      text: formatMemberPlanLabel({
+        first_name: entry.foreman.first_name,
+        last_name: entry.foreman.last_name,
+        bad_weather: foremanMember?.bad_weather ?? false,
+      }),
+      isForeman: true,
+      isBadWeather: foremanMember?.bad_weather ?? false,
+    });
   } else if (foremanId) {
-    const fromMembers = entry.members.find((m) => m.user_id === foremanId);
+    const fromMembers = listed.find((m) => m.user_id === foremanId);
     if (fromMembers) {
-      members.push({ text: formatMemberShortName(fromMembers), isForeman: true });
+      members.push({
+        text: formatMemberPlanLabel(fromMembers),
+        isForeman: true,
+        isBadWeather: fromMembers.bad_weather,
+      });
     }
   }
 
   for (const member of rest) {
-    members.push({ text: formatMemberShortName(member), isForeman: false });
+    members.push({
+      text: formatMemberPlanLabel(member),
+      isForeman: false,
+      isBadWeather: member.bad_weather,
+    });
   }
 
   return {
@@ -62,4 +90,30 @@ export function sortedEntryMemberLines(
 ): string[] {
   const { members, external } = sortedEntryTeamDisplay(entry);
   return [...members.map((m) => m.text), ...external];
+}
+
+export type DayBadWeatherLine = {
+  userId: string;
+  name: string;
+  siteName: string;
+};
+
+/** Alle Schlechtwetter-Markierungen eines Tages (dedupliziert pro User, erste Baustelle). */
+export function collectDayBadWeatherLines(
+  entries: Array<Pick<ScheduleEntryView, 'start_date' | 'site' | 'members'>>,
+  day: string,
+): DayBadWeatherLine[] {
+  const byUser = new Map<string, DayBadWeatherLine>();
+  for (const entry of entries) {
+    if (entry.start_date !== day) continue;
+    for (const member of entry.members) {
+      if (!member.bad_weather || byUser.has(member.user_id)) continue;
+      byUser.set(member.user_id, {
+        userId: member.user_id,
+        name: `${member.first_name} ${member.last_name}`.trim(),
+        siteName: entry.site.name,
+      });
+    }
+  }
+  return [...byUser.values()].sort((a, b) => a.name.localeCompare(b.name, 'de'));
 }

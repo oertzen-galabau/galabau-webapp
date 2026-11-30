@@ -16,6 +16,12 @@ import {
   assertNewScheduleMembersAllowed,
   assertScheduleMemberUpdatesAllowed,
 } from '@/lib/schedule/member-selection-server';
+import {
+  assignedMemberUserIds,
+  memberFlagsFromFormData,
+  memberUserIds,
+  type ScheduleMemberFlags,
+} from '@/lib/schedule/member-flags';
 import { addDays, mondayOfWeek } from '@/lib/schedule/week';
 import { todayWorkDate } from '@/lib/time-tracking/work-day';
 import { createClient } from '@/lib/supabase/server';
@@ -95,6 +101,26 @@ async function replaceScheduleEntryEquipment(
   if (error) throw new Error(error.message);
 }
 
+async function replaceScheduleEntryMembers(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  tenantId: string,
+  entryId: string,
+  members: ScheduleMemberFlags[],
+) {
+  await supabase.from('schedule_entry_members').delete().eq('schedule_entry_id', entryId);
+  if (!members.length) return;
+  const { error } = await supabase.from('schedule_entry_members').insert(
+    members.map((m) => ({
+      tenant_id: tenantId,
+      schedule_entry_id: entryId,
+      user_id: m.user_id,
+      assigned: m.assigned,
+      bad_weather: m.bad_weather,
+    })),
+  );
+  if (error) throw new Error(error.message);
+}
+
 /** Dieselbe Baustelle darf an einem Tag nur einmal eingeplant sein. */
 async function assertSiteNotPlannedOnDay(
   supabase: Awaited<ReturnType<typeof createClient>>,
@@ -134,8 +160,12 @@ async function insertEntryFromForm(
   await assertSiteNotPlannedOnDay(supabase, ctx.tenantId, siteId, planDate);
 
   const foremanId = (formData.get('foreman_user_id') as string) || null;
-  const memberIds = formData.getAll('member_user_id[]').map(String).filter(Boolean);
-  const scheduleUserIds = [...new Set([...memberIds, ...(foremanId ? [foremanId] : [])])];
+  const memberFlags = memberFlagsFromFormData(formData);
+  const assignedIds = assignedMemberUserIds(memberFlags);
+  if (foremanId && !assignedIds.includes(foremanId)) {
+    throw new Error('Vorarbeiter muss eingeplant sein');
+  }
+  const scheduleUserIds = [...new Set([...memberUserIds(memberFlags), ...(foremanId ? [foremanId] : [])])];
   if (scheduleUserIds.length) await assertUsersInTenant(supabase, ctx.tenantId, scheduleUserIds);
   await assertNewScheduleMembersAllowed(supabase, ctx.tenantId, scheduleUserIds, [planDate]);
 
@@ -171,16 +201,7 @@ async function insertEntryFromForm(
     .single();
   if (error) throw new Error(error.message);
 
-  if (memberIds.length) {
-    const { error: memberError } = await supabase.from('schedule_entry_members').insert(
-      memberIds.map((userId) => ({
-        tenant_id: ctx.tenantId,
-        schedule_entry_id: data.id,
-        user_id: userId,
-      })),
-    );
-    if (memberError) throw new Error(memberError.message);
-  }
+  await replaceScheduleEntryMembers(supabase, ctx.tenantId, data.id, memberFlags);
 
   const equipmentIds = formData.getAll('equipment_id[]').map(String).filter(Boolean);
   await replaceScheduleEntryEquipment(supabase, ctx.tenantId, data.id, planDate, equipmentIds);
@@ -243,13 +264,17 @@ export async function updateScheduleEntry(formData: FormData) {
   await assertSiteNotPlannedOnDay(supabase, ctx.tenantId, siteId, planDate, entryId);
 
   const foremanId = (formData.get('foreman_user_id') as string) || null;
-  const memberIds = formData.getAll('member_user_id[]').map(String).filter(Boolean);
-  const scheduleUserIds = [...new Set([...memberIds, ...(foremanId ? [foremanId] : [])])];
+  const memberFlags = memberFlagsFromFormData(formData);
+  const assignedIds = assignedMemberUserIds(memberFlags);
+  if (foremanId && !assignedIds.includes(foremanId)) {
+    throw new Error('Vorarbeiter muss eingeplant sein');
+  }
+  const scheduleUserIds = [...new Set([...memberUserIds(memberFlags), ...(foremanId ? [foremanId] : [])])];
   if (scheduleUserIds.length) await assertUsersInTenant(supabase, ctx.tenantId, scheduleUserIds);
   await assertScheduleMemberUpdatesAllowed(
     supabase,
     ctx.tenantId,
-    memberIds,
+    memberUserIds(memberFlags),
     foremanId,
     previousMemberIds,
     existing.foreman_user_id,
@@ -278,17 +303,7 @@ export async function updateScheduleEntry(formData: FormData) {
     .eq('tenant_id', ctx.tenantId);
   if (error) throw new Error(error.message);
 
-  await supabase.from('schedule_entry_members').delete().eq('schedule_entry_id', entryId);
-  if (memberIds.length) {
-    const { error: memberError } = await supabase.from('schedule_entry_members').insert(
-      memberIds.map((userId) => ({
-        tenant_id: ctx.tenantId,
-        schedule_entry_id: entryId,
-        user_id: userId,
-      })),
-    );
-    if (memberError) throw new Error(memberError.message);
-  }
+  await replaceScheduleEntryMembers(supabase, ctx.tenantId, entryId, memberFlags);
 
   const equipmentIds = formData.getAll('equipment_id[]').map(String).filter(Boolean);
   await replaceScheduleEntryEquipment(supabase, ctx.tenantId, entryId, planDate, equipmentIds);
@@ -413,6 +428,8 @@ export async function addMemberToScheduleEntry(formData: FormData) {
     tenant_id: ctx.tenantId,
     schedule_entry_id: entryId,
     user_id: userId,
+    assigned: true,
+    bad_weather: false,
   });
   if (error && error.code !== '23505') throw new Error(error.message);
 
@@ -485,7 +502,7 @@ async function publishDaysAndSync(
         start_date: e.start_date,
         end_date: e.end_date,
         start_time: e.start_time,
-        memberUserIds: e.members.map((m) => m.user_id),
+        memberUserIds: e.members.filter((m) => m.assigned).map((m) => m.user_id),
         foremanUserId: e.foreman_user_id,
       })),
     );
@@ -561,7 +578,7 @@ export async function copyScheduleDay(formData: FormData) {
 
   const { data: sourceEntries } = await supabase
     .from('schedule_entries')
-    .select('*, schedule_entry_members(user_id), schedule_entry_equipment(equipment_id)')
+    .select('*, schedule_entry_members(user_id, assigned, bad_weather), schedule_entry_equipment(equipment_id)')
     .eq('tenant_id', ctx.tenantId)
     .eq('start_date', sourceDay)
     .eq('end_date', sourceDay);
@@ -588,7 +605,7 @@ export async function copyScheduleWeek(formData: FormData) {
 
   const { data: sourceRows, error: loadError } = await supabase
     .from('schedule_entries')
-    .select('*, schedule_entry_members(user_id), schedule_entry_equipment(equipment_id)')
+    .select('*, schedule_entry_members(user_id, assigned, bad_weather), schedule_entry_equipment(equipment_id)')
     .eq('tenant_id', ctx.tenantId)
     .gte('start_date', sourceWeekStart)
     .lte('start_date', sourceWeekEnd);

@@ -12,10 +12,18 @@ describe('normalizeScheduleEntryCopyRow', () => {
       external_workers_text: 'GS Nord GmbH',
       notes: null,
       sort_order: 3,
-      schedule_entry_members: [{ user_id: 'u1' }, { user_id: 'u2' }],
+      schedule_entry_members: [
+        { user_id: 'u1' },
+        { user_id: 'u2', assigned: true, bad_weather: true },
+        { user_id: 'u3', assigned: false, bad_weather: true },
+      ],
       schedule_entry_equipment: [{ equipment_id: 'eq-1' }, { equipment_id: 'eq-2' }],
     });
-    assert.deepEqual(row.schedule_entry_members, [{ user_id: 'u1' }, { user_id: 'u2' }]);
+    assert.deepEqual(row.schedule_entry_members, [
+      { user_id: 'u1', assigned: true, bad_weather: false },
+      { user_id: 'u2', assigned: true, bad_weather: true },
+      { user_id: 'u3', assigned: false, bad_weather: true },
+    ]);
     assert.deepEqual(row.schedule_entry_equipment, [{ equipment_id: 'eq-1' }, { equipment_id: 'eq-2' }]);
   });
 });

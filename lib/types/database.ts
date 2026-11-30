@@ -621,6 +621,8 @@ export type ScheduleEntryMember = {
   tenant_id: string;
   schedule_entry_id: string;
   user_id: string;
+  assigned: boolean;
+  bad_weather: boolean;
   created_at: string;
 };
 

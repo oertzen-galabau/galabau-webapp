@@ -1,8 +1,12 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { updateRolePermissions } from '@/lib/actions/permissions';
-import { PERMISSION_CATALOG, type PermissionKey } from '@/lib/auth/permissions';
+import {
+  PERMISSION_CATALOG,
+  togglePermission,
+  type PermissionKey,
+} from '@/lib/auth/permissions';
 
 export function RoleMatrixForm({
   roleId,
@@ -11,7 +15,7 @@ export function RoleMatrixForm({
   roleId: string;
   grantedKeys: PermissionKey[];
 }) {
-  const granted = useMemo(() => new Set(grantedKeys), [grantedKeys]);
+  const [granted, setGranted] = useState(() => new Set(grantedKeys));
   const groups = useMemo(() => {
     const map = new Map<string, typeof PERMISSION_CATALOG>();
     for (const item of PERMISSION_CATALOG) {
@@ -34,7 +38,10 @@ export function RoleMatrixForm({
                 <input
                   type="checkbox"
                   name={`perm_${item.key}`}
-                  defaultChecked={granted.has(item.key)}
+                  checked={granted.has(item.key)}
+                  onChange={(event) => {
+                    setGranted((prev) => togglePermission(prev, item.key, event.target.checked));
+                  }}
                 />
                 <span>{item.label}</span>
               </label>

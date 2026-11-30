@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server';
 import { canAccess, getActionContext } from '@/lib/auth/session';
+import { BOOKING_CODES } from '@/lib/payroll/constants';
+import { loadTenantPayrollConfig, type BadWeatherConfig } from '@/lib/payroll/tenant-rules';
 import { loadScheduleDayData, loadSchedulePlanData } from '@/lib/schedule/load-plan-data';
 import { buildScheduleDayPdf, buildScheduleWeekPdf, loadTenantLogoBytes } from '@/lib/schedule/pdf';
 import { mondayOfWeek } from '@/lib/schedule/week';
@@ -24,9 +26,14 @@ export async function GET(request: Request) {
   const disposition = dispositionParam === 'inline' ? 'inline' : 'attachment';
 
   const supabase = await createClient();
-  const { data: tenant } = await supabase.from('tenants').select('name, logo_url').eq('id', ctx.tenantId).single();
+  const [{ data: tenant }, payrollConfig] = await Promise.all([
+    supabase.from('tenants').select('name, logo_url').eq('id', ctx.tenantId).single(),
+    loadTenantPayrollConfig(supabase, ctx.tenantId),
+  ]);
   const tenantName = tenant?.name ?? 'Einsatzplan';
   const logo = await loadTenantLogoBytes(tenant?.logo_url);
+  const badWeatherCfg = payrollConfig.rules.get('bad_weather')?.config as BadWeatherConfig | undefined;
+  const badWeatherBookingCode = badWeatherCfg?.code?.trim() || BOOKING_CODES.BAD_WEATHER;
 
   let bytes: Uint8Array;
   let filename: string;
@@ -43,6 +50,7 @@ export async function GET(request: Request) {
       weekDays: plan.weekDays,
       entries: plan.entries,
       logo,
+      badWeatherBookingCode,
     });
     filename = `wochenplan-${plan.weekStart}.pdf`;
   } else {
@@ -66,6 +74,7 @@ export async function GET(request: Request) {
       absentees: plan.leaveDays,
       employeeNames,
       logo,
+      badWeatherBookingCode,
     });
     filename = `einsatzplan-${day}.pdf`;
   }

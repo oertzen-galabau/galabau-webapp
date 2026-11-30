@@ -21,6 +21,7 @@ import {
 } from '@/components/schedule/schedule-entry-dnd-wrap';
 import { useDayTimelineCompactViewport } from '@/lib/schedule/use-day-timeline-compact';
 import {
+  DAY_TIMELINE_HOURS_WIDTH_PX,
   dayTimelineMaxVisibleColumnsFallback,
   useDayTimelineMaxVisibleColumns,
 } from '@/lib/schedule/use-day-timeline-max-columns';
@@ -71,9 +72,10 @@ export function ScheduleDayTimeline({
   conflictEntryIds,
   onEdit,
 }: Props) {
-  const gridScrollRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
   const compactViewport = useDayTimelineCompactViewport();
-  const measuredMaxColumns = useDayTimelineMaxVisibleColumns(gridScrollRef);
+  const { maxColumns: measuredMaxColumns, gridViewportPx } =
+    useDayTimelineMaxVisibleColumns(scrollRef);
   const maxVisibleColumns =
     measuredMaxColumns > 0
       ? measuredMaxColumns
@@ -94,11 +96,22 @@ export function ScheduleDayTimeline({
   const gridWidthPercent = dayTimelineGridWidthPercent(layoutById.values());
 
   const needsHorizontalScroll = gridWidthPercent > 100;
+  const gridWidthPx =
+    needsHorizontalScroll && gridViewportPx > 0
+      ? Math.round(gridViewportPx * (gridWidthPercent / 100))
+      : undefined;
 
   return (
     <div className="schedule-day-timeline">
-      <div className="schedule-day-timeline-scroll">
-        <div className="schedule-day-timeline-inner">
+      <div ref={scrollRef} className="schedule-day-timeline-scroll">
+        <div
+          className="schedule-day-timeline-inner"
+          style={
+            gridWidthPx
+              ? { width: DAY_TIMELINE_HOURS_WIDTH_PX + gridWidthPx }
+              : undefined
+          }
+        >
           <div className="schedule-day-timeline-hours" aria-hidden="true">
             {HOUR_SLOTS.map((hour) => (
               <div
@@ -111,25 +124,12 @@ export function ScheduleDayTimeline({
             ))}
           </div>
           <div
-            ref={gridScrollRef}
-            className={[
-              'schedule-day-timeline-grid-scroll',
-              needsHorizontalScroll ? 'schedule-day-timeline-grid-scroll--wide' : '',
-            ]
-              .filter(Boolean)
-              .join(' ')}
+            className="schedule-day-timeline-grid-scroll"
+            style={gridWidthPx ? { width: gridWidthPx, flex: 'none' } : undefined}
           >
           <div
-            className={[
-              'schedule-day-timeline-grid',
-              needsHorizontalScroll ? 'schedule-day-timeline-grid--scroll-x' : '',
-            ]
-              .filter(Boolean)
-              .join(' ')}
-            style={{
-              height: gridHeight,
-              ...(needsHorizontalScroll ? { width: `${gridWidthPercent}%` } : {}),
-            }}
+            className="schedule-day-timeline-grid"
+            style={{ height: gridHeight }}
           >
             {HOUR_SLOTS.map((hour, index) => (
               <div

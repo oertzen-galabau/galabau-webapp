@@ -298,7 +298,10 @@ export function OrderCartForm({ categories, items, budget, sizePresets }: Props)
           )}
         </div>
         {budget.hasBudget && cartPreview.ownShareEur > 0 && (
-          <p className="muted">Der Eigenanteil wird über den verbleibenden Katalogwert hinaus von Ihnen getragen.</p>
+          <div className="callout callout-warning" role="status">
+            Ihr Restbudget reicht nicht für diese Bestellung. Eigenanteil{' '}
+            {formatOrderEuro(cartPreview.ownShareEur)} tragen Sie selbst.
+          </div>
         )}
 
         <div className="input-form-extra-grid" style={{ marginTop: 16 }}>

@@ -1,10 +1,14 @@
 import { PDFDocument, StandardFonts, rgb, type PDFImage, type PDFFont, type PDFPage } from 'pdf-lib';
 import { formatSiteAddress } from '@/lib/sites/format-address';
-import { sortedEntryTeamDisplay } from '@/lib/schedule/entry-member-labels';
+import {
+  collectDayBadWeatherLines,
+  sortedEntryTeamDisplay,
+} from '@/lib/schedule/entry-member-labels';
 import type { ScheduleEntryView } from '@/lib/schedule/load-plan-data';
 import type { LeaveDay } from '@/lib/schedule/conflicts';
 import { sortScheduleEntriesForDisplay } from '@/lib/schedule/entry-sort';
 import { formatGermanWeekdayDate } from '@/lib/schedule/week';
+import { BOOKING_CODES } from '@/lib/payroll/constants';
 
 const A4_LANDSCAPE = [841.89, 595.28] as const;
 const MARGIN_X = 28;
@@ -400,23 +404,43 @@ async function buildEinsatztafelPdfPages(
   }
 }
 
-function drawAbsenteesFooter(
+function drawDayMetaFooter(
   page: PDFPage,
   day: string,
-  absentees: LeaveDay[],
-  employeeNames: Record<string, string> | undefined,
+  options: {
+    absentees?: LeaveDay[];
+    employeeNames?: Record<string, string>;
+    badWeatherBookingCode?: string;
+    entries: ScheduleEntryView[];
+  },
   font: PDFFont,
   bold: PDFFont,
 ) {
-  const dayAbsent = absentees.filter((a) => a.date === day);
-  if (!dayAbsent.length) return;
+  const swLines = collectDayBadWeatherLines(options.entries, day);
+  const dayAbsent = (options.absentees ?? []).filter((a) => a.date === day);
+  if (!swLines.length && !dayAbsent.length) return;
+
   let y = MARGIN_BOTTOM + 24;
-  page.drawText('Abwesend (genehmigt):', { x: MARGIN_X, y, size: 9, font: bold });
-  y -= 12;
-  for (const row of dayAbsent.slice(0, 8)) {
-    const name = employeeNames?.[row.userId] ?? row.userId.slice(0, 8);
-    page.drawText(`· ${name} (${row.leaveType})`, { x: MARGIN_X + 6, y, size: 8, font });
-    y -= 10;
+  const code = options.badWeatherBookingCode?.trim() || BOOKING_CODES.BAD_WEATHER;
+
+  if (swLines.length) {
+    page.drawText(`Schlechtwetter (${code}):`, { x: MARGIN_X, y, size: 9, font: bold });
+    y -= 12;
+    for (const row of swLines.slice(0, 8)) {
+      page.drawText(`· ${row.name} — ${row.siteName}`, { x: MARGIN_X + 6, y, size: 8, font });
+      y -= 10;
+    }
+    if (dayAbsent.length) y -= 4;
+  }
+
+  if (dayAbsent.length) {
+    page.drawText('Abwesend (genehmigt):', { x: MARGIN_X, y, size: 9, font: bold });
+    y -= 12;
+    for (const row of dayAbsent.slice(0, 8)) {
+      const name = options.employeeNames?.[row.userId] ?? row.userId.slice(0, 8);
+      page.drawText(`· ${name} (${row.leaveType})`, { x: MARGIN_X + 6, y, size: 8, font });
+      y -= 10;
+    }
   }
 }
 
@@ -428,6 +452,7 @@ export async function buildScheduleDayPdf(input: {
   absentees?: LeaveDay[];
   employeeNames?: Record<string, string>;
   logo?: TenantLogoBytes | null;
+  badWeatherBookingCode?: string;
 }): Promise<Uint8Array> {
   void input.tenantName;
   const pdfDoc = await PDFDocument.create();
@@ -436,12 +461,23 @@ export async function buildScheduleDayPdf(input: {
     logo: input.logo,
   });
 
-  if (input.absentees?.length) {
-    const pages = pdfDoc.getPages();
-    const last = pages[pages.length - 1];
+  const pages = pdfDoc.getPages();
+  const last = pages[pages.length - 1];
+  if (last) {
     const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
     const bold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
-    drawAbsenteesFooter(last, input.day, input.absentees, input.employeeNames, font, bold);
+    drawDayMetaFooter(
+      last,
+      input.day,
+      {
+        absentees: input.absentees,
+        employeeNames: input.employeeNames,
+        badWeatherBookingCode: input.badWeatherBookingCode,
+        entries: input.entries,
+      },
+      font,
+      bold,
+    );
   }
 
   return pdfDoc.save();
@@ -453,19 +489,36 @@ export async function buildScheduleWeekPdf(input: {
   weekDays: string[];
   entries: ScheduleEntryView[];
   logo?: TenantLogoBytes | null;
+  badWeatherBookingCode?: string;
 }): Promise<Uint8Array> {
   void input.tenantName;
   void input.weekStart;
   const pdfDoc = await PDFDocument.create();
+  const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
+  const bold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
 
   for (const day of input.weekDays) {
     const dayEntries = input.entries.filter((e) => e.start_date === day);
+    const pageCountBefore = pdfDoc.getPageCount();
     await buildEinsatztafelPdfPages(pdfDoc, day, dayEntries, { logo: input.logo });
+    const pages = pdfDoc.getPages();
+    const last = pages[pages.length - 1];
+    if (last && pdfDoc.getPageCount() > pageCountBefore) {
+      drawDayMetaFooter(
+        last,
+        day,
+        {
+          badWeatherBookingCode: input.badWeatherBookingCode,
+          entries: dayEntries,
+        },
+        font,
+        bold,
+      );
+    }
   }
 
   if (!pdfDoc.getPageCount()) {
     const page = pdfDoc.addPage([...A4_LANDSCAPE]);
-    const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
     page.drawText('Keine Einsätze in dieser Woche.', { x: MARGIN_X, y: 400, size: 12, font });
   }
 

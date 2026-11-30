@@ -7,6 +7,7 @@ import {
   mergeContactsWithConversations,
   profileToChatContact,
 } from '@/lib/messages/conversations';
+import { fetchChatContactsByIds } from '@/lib/messages/load-chat-contacts';
 import type { Message, Profile } from '@/lib/types/database';
 
 export default async function NachrichtenLayout({
@@ -44,11 +45,19 @@ export default async function NachrichtenLayout({
       .order('created_at', { ascending: false }),
   ]);
 
+  const memberContacts = (members ?? [])
+    .filter((m) => m.id !== ctx.userId)
+    .map((m) => profileToChatContact(m as Profile & { tenant_roles?: { name: string } | null }));
+  const summaries = buildConversationSummaries((messages ?? []) as Message[], ctx.userId);
+  const knownIds = new Set(memberContacts.map((c) => c.id));
+  const orphanIds = summaries
+    .map((s) => s.contactId)
+    .filter((id) => id !== ctx.userId && !knownIds.has(id));
+  const orphanContacts = await fetchChatContactsByIds(orphanIds);
+
   const contacts = mergeContactsWithConversations(
-    (members ?? [])
-      .filter((m) => m.id !== ctx.userId)
-      .map((m) => profileToChatContact(m as Profile & { tenant_roles?: { name: string } | null })),
-    buildConversationSummaries((messages ?? []) as Message[], ctx.userId),
+    [...memberContacts, ...orphanContacts],
+    summaries,
     ctx.userId,
   );
 

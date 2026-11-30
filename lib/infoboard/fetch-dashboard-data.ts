@@ -40,7 +40,7 @@ import {
 } from '@/lib/time-tracking/work-day';
 
 const INFOBOARD_SCHEDULE_SELECT =
-  'id, start_time, end_time, site_id, foreman_user_id, external_workers_text, sites(name, address), schedule_entry_members(user_id, profiles(first_name, last_name))';
+  'id, start_time, end_time, site_id, foreman_user_id, external_workers_text, sites(name, address), schedule_entry_members(user_id, assigned, bad_weather, profiles(first_name, last_name))';
 
 type ProfileRef = { first_name: string; last_name: string };
 type SiteRef = { name: string; address: string | null };
@@ -218,7 +218,7 @@ export async function fetchInfoboardPayload(
       ? supabase
           .from('infoboard_posts')
           .select(
-            'id, title, content, post_type, published_at, created_at, is_important, important_until',
+            'id, title, content, post_type, published_at, created_at, is_important, important_until, profiles!infoboard_posts_created_by_fkey(first_name, last_name)',
           )
           .eq('tenant_id', tenantId)
           .order('published_at', { ascending: false, nullsFirst: false })
@@ -418,17 +418,25 @@ export async function fetchInfoboardPayload(
   const readInfoboardPostIds = new Set((readInfoboardPosts ?? []).map((row) => row.post_id));
 
   const infoboardPostRows = (posts ?? [])
-    .map((post) => ({
-      id: post.id,
-      title: post.title,
-      content: post.content,
-      postType: post.post_type,
-      publishedAt: post.published_at,
-      createdAt: post.created_at,
-      isUnread: !readInfoboardPostIds.has(post.id),
-      isImportant: Boolean(post.is_important),
-      importantUntil: post.important_until ?? null,
-    }))
+    .map((post) => {
+      const author = asProfile(
+        (post as { profiles?: unknown }).profiles,
+      );
+      return {
+        id: post.id,
+        title: post.title,
+        content: post.content,
+        postType: post.post_type,
+        publishedAt: post.published_at,
+        createdAt: post.created_at,
+        authorName: author
+          ? `${author.first_name} ${author.last_name}`.trim() || null
+          : null,
+        isUnread: !readInfoboardPostIds.has(post.id),
+        isImportant: Boolean(post.is_important),
+        importantUntil: post.important_until ?? null,
+      };
+    })
     .sort((a, b) => compareInfoboardPostsForList(a, b, now));
 
   const greeting = greetingForHour(currentHour());

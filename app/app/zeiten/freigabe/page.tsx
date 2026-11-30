@@ -7,6 +7,8 @@ import { approvalEmptyQuip } from '@/lib/time-tracking/approval-empty-quips';
 import { todayWorkDate } from '@/lib/time-tracking/work-day';
 import { isBadWeatherForPreview } from '@/lib/payroll/bad-weather-entry';
 import { loadTenantPayrollConfig, serializeTenantConfig } from '@/lib/payroll/tenant-rules';
+import { loadPlanBadWeatherKeys } from '@/lib/schedule/plan-bad-weather';
+import { planBadWeatherKey } from '@/lib/schedule/member-flags';
 import type { PayrollBooking, TimeBlockType } from '@/lib/types/database';
 
 export default async function ZeitenFreigabePage() {
@@ -81,6 +83,12 @@ export default async function ZeitenFreigabePage() {
   const pendingDates = [...new Set((pendingEntries ?? []).map((e) => e.work_date))].sort();
   const emptyApprovalQuip = approvalEmptyQuip(todayWorkDate());
 
+  const planBadWeatherKeys = await loadPlanBadWeatherKeys(
+    supabase,
+    ctx.tenant!.id,
+    (pendingEntries ?? []).map((e) => ({ userId: e.user_id, workDate: e.work_date })),
+  );
+
   const pendingWithMeta = await Promise.all(
     (pendingEntries ?? []).map(async (entry) => {
       const { data: profile } = await supabase
@@ -88,6 +96,7 @@ export default async function ZeitenFreigabePage() {
         .select('payroll_flags')
         .eq('id', entry.user_id)
         .single();
+      const planBadWeather = planBadWeatherKeys.has(planBadWeatherKey(entry.user_id, entry.work_date));
       return {
         ...entry,
         segments: (allSegments ?? [])
@@ -101,6 +110,7 @@ export default async function ZeitenFreigabePage() {
           })),
         payrollFlags: (profile?.payroll_flags ?? {}) as { lkw_hours?: boolean },
         isBadWeatherDay: isBadWeatherForPreview(entry, badWeatherDates.includes(entry.work_date)),
+        planBadWeather,
       };
     }),
   );
@@ -154,6 +164,7 @@ export default async function ZeitenFreigabePage() {
                     canEditBookings={canEditBookings}
                     payrollFlags={entry.payrollFlags}
                     isBadWeatherDay={entry.isBadWeatherDay}
+                    planBadWeather={entry.planBadWeather}
                     tenantConfig={tenantConfigSerialized}
                     rejectionTemplates={rejectionTemplates ?? []}
                   />
