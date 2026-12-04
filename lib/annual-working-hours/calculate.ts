@@ -1,4 +1,13 @@
+import { MONTH_LABELS } from './defaults';
 import type { AnnualWorkingHoursSummary, MonthWorkingHoursInput } from './types';
+
+export type MonthlySollStat = {
+  monthIndex: number;
+  label: string;
+  weeklyMinutes: number;
+  monthVolumeMinutes: number;
+  workdays: number;
+};
 
 export function parseTimeToMinutes(hhmm: string): number {
   const [h, m] = hhmm.split(':').map((part) => Number(part));
@@ -97,4 +106,29 @@ export function calculateAnnualWorkingHours(
     weekMinutes: yearMinutes / 52,
     monthMinutes: yearMinutes / 12,
   };
+}
+
+/** Soll-Ø Woche und Monatsvolumen pro Kalendermonat (wie Einstellungen › Jahresarbeitszeiten). */
+export function monthlySollStatsForYear(
+  year: number,
+  months: MonthWorkingHoursInput[],
+): MonthlySollStat[] {
+  return MONTH_LABELS.map((label, index) => {
+    const month = months[index] ?? months[0]!;
+    const { monThu, friday } = countWeekdaysInMonth(year, index + 1);
+    const normalMinutes = netDayMinutes(month.work_start, month.work_end_normal, month, 'normal');
+    const fridayMinutes = netDayMinutes(
+      month.work_start_friday,
+      month.work_end_friday,
+      month,
+      'friday',
+    );
+    return {
+      monthIndex: index,
+      label,
+      weeklyMinutes: weeklyMinutesFromDayMinutes(normalMinutes, fridayMinutes),
+      monthVolumeMinutes: monThu * normalMinutes + friday * fridayMinutes,
+      workdays: monThu + friday,
+    };
+  });
 }

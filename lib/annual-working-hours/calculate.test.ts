@@ -4,6 +4,7 @@ import {
   calculateAnnualWorkingHours,
   countWeekdaysInMonth,
   formatHoursMinutes,
+  monthlySollStatsForYear,
   netDayMinutes,
   weeklyMinutesFromDayMinutes,
 } from './calculate';
@@ -46,5 +47,13 @@ describe('annual-working-hours calculate', () => {
     assert.equal(formatHoursMinutes(summary.yearMinutes), '2010:00');
     assert.equal(formatHoursMinutes(summary.weekMinutes), '38:39');
     assert.equal(formatHoursMinutes(summary.monthMinutes), '167:30');
+  });
+
+  it('monthlySollStatsForYear: 12 Monate mit Wochen-Ø', () => {
+    const months = defaultAnnualMonths();
+    const stats = monthlySollStatsForYear(2025, months);
+    assert.equal(stats.length, 12);
+    assert.equal(formatHoursMinutes(stats[0]!.weeklyMinutes), '38:30');
+    assert.ok(stats[0]!.monthVolumeMinutes > 0);
   });
 });

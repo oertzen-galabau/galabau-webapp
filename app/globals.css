@@ -3700,6 +3700,134 @@ a.site-doc-photo-title:hover { color: var(--brand); text-decoration: underline; 
   font-size: 1.25rem;
   font-variant-numeric: tabular-nums;
 }
+.year-time-balance-panel {
+  margin-bottom: 16px;
+}
+.year-time-balance-header h2 {
+  margin: 0 0 4px;
+}
+.year-time-balance-header .muted {
+  margin: 0 0 16px;
+  max-width: 52rem;
+}
+.year-time-balance-layout {
+  display: grid;
+  grid-template-columns: minmax(200px, 260px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: stretch;
+}
+.year-time-balance-saldo {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 0;
+  margin: 0;
+  box-shadow: var(--shadow);
+}
+.year-time-balance-saldo--even {
+  border-color: var(--line);
+  background: var(--surface-raised);
+}
+.year-time-balance-saldo--ahead {
+  border-color: color-mix(in srgb, var(--success) 45%, var(--line));
+  background: color-mix(in srgb, var(--success) 10%, var(--surface-raised));
+}
+.year-time-balance-saldo--behind {
+  border-color: color-mix(in srgb, var(--danger) 35%, var(--line));
+  background: color-mix(in srgb, var(--danger) 6%, var(--surface-raised));
+}
+.year-time-balance-saldo--behind > strong {
+  color: var(--danger);
+}
+.year-time-balance-saldo--ahead > strong {
+  color: var(--success);
+}
+.year-time-balance-saldo-value small {
+  font-size: 0.45em;
+  font-weight: 600;
+  opacity: 0.75;
+}
+.year-time-balance-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.year-time-balance-progress-block {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-muted);
+}
+.year-time-balance-progress i {
+  width: 0;
+  background: var(--brand);
+  transition: width 0.2s ease;
+}
+.year-time-balance-metrics {
+  margin: 0;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.year-time-balance-metrics .metric-card {
+  min-height: 72px;
+  padding: 12px 14px;
+  border-width: 1px;
+}
+.year-time-balance-metrics .metric-card > strong {
+  font-size: 20px;
+}
+.year-time-balance-year-avg {
+  margin: 0 0 16px;
+  font-size: var(--text-caption);
+  line-height: 1.5;
+}
+.year-time-balance-year-avg strong {
+  color: var(--text);
+  font-weight: 600;
+}
+.year-time-balance-monthly {
+  margin-top: 32px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+.year-time-balance-monthly summary {
+  display: block;
+  padding: 6px 0 4px;
+  cursor: pointer;
+  font-size: var(--text-ui);
+  font-weight: 600;
+  color: var(--text);
+  list-style-position: outside;
+}
+.year-time-balance-monthly[open] summary {
+  margin-bottom: 12px;
+}
+.year-time-balance-monthly-table-wrap {
+  max-height: 280px;
+  overflow: auto;
+}
+.year-time-balance-monthly-table {
+  min-width: 360px;
+}
+.year-time-balance-monthly-table .is-current-month td {
+  font-weight: 600;
+  background: color-mix(in srgb, var(--brand) 8%, transparent);
+}
+.year-time-balance-hint {
+  margin: 12px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: var(--text-caption);
+}
+@media (max-width: 760px) {
+  .year-time-balance-layout {
+    grid-template-columns: 1fr;
+  }
+  .year-time-balance-metrics {
+    grid-template-columns: 1fr;
+  }
+}
 @media (max-width: 760px) {
   .time-overview-table-wrap .data-table-col--optional {
     display: table-cell;

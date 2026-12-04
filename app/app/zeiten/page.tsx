@@ -8,6 +8,13 @@ import { fetchAccessibleSites, type AccessibleSiteRow } from '@/lib/sites/access
 import { todayWorkDate } from '@/lib/time-tracking/work-day';
 import { minEditableWorkDate } from '@/lib/time-tracking/entry-editable';
 import { formatMinutes } from '@/lib/utils/time';
+import { loadAnnualWorkingHoursMonths } from '@/lib/annual-working-hours/load';
+import {
+  calculateAnnualWorkingHours,
+  monthlySollStatsForYear,
+} from '@/lib/annual-working-hours/calculate';
+import { buildYearTimeBalance } from '@/lib/annual-working-hours/ytd-balance';
+import { YearTimeBalancePanel } from '@/components/time-tracking/year-time-balance-panel';
 import {
   getBadWeatherSeasonFromConfig,
   loadTenantPayrollConfig,
@@ -30,7 +37,10 @@ export default async function ZeitenPage() {
   }
 
   const supabase = await createClient();
-  const month = todayWorkDate().slice(0, 7);
+  const today = todayWorkDate();
+  const month = today.slice(0, 7);
+  const year = Number(today.slice(0, 4));
+  const yearStart = `${year}-01-01`;
   const canApprove = canAccess(ctx, 'zeiten.approve');
 
   const tenantPayrollConfig = await loadTenantPayrollConfig(supabase, tenantId);
@@ -54,6 +64,8 @@ export default async function ZeitenPage() {
     { data: entries, error: entriesError },
     { data: rejectedEntries, error: rejectedError },
     { data: bookingCodes, error: bookingCodesError },
+    { data: approvedYearEntries, error: approvedYearError },
+    annualMonths,
   ] = await Promise.all([
     supabase
       .from('time_entries')
@@ -73,12 +85,21 @@ export default async function ZeitenPage() {
       .eq('tenant_id', tenantId)
       .eq('is_active', true)
       .order('sort_order'),
+    supabase
+      .from('time_entries')
+      .select('work_minutes')
+      .eq('user_id', ctx.userId)
+      .eq('approval_status', 'approved')
+      .gte('work_date', yearStart)
+      .lte('work_date', today),
+    loadAnnualWorkingHoursMonths(supabase, tenantId, year),
   ]);
 
   for (const msg of [
     loadErrorMessage(entriesError, 'Zeiteinträge konnten nicht geladen werden'),
     loadErrorMessage(rejectedError, 'Abgelehnte Zeiteinträge konnten nicht geladen werden'),
     loadErrorMessage(bookingCodesError, 'Buchungscodes konnten nicht geladen werden'),
+    loadErrorMessage(approvedYearError, 'Jahres-Ist konnte nicht geladen werden'),
   ]) {
     if (msg) loadErrors.push(msg);
   }
@@ -153,8 +174,20 @@ export default async function ZeitenPage() {
   const approvedMinutes = (entries ?? [])
     .filter((e) => e.approval_status === 'approved')
     .reduce((sum, e) => sum + (e.work_minutes ?? 0), 0);
-  const today = todayWorkDate();
   const formsDisabled = sites.length === 0;
+
+  const approvedYearMinutes = (approvedYearEntries ?? []).reduce(
+    (sum, row) => sum + (row.work_minutes ?? 0),
+    0,
+  );
+  const yearBalance = buildYearTimeBalance(
+    year,
+    annualMonths,
+    approvedYearMinutes,
+    today,
+  );
+  const annualSummary = calculateAnnualWorkingHours(year, annualMonths);
+  const monthlySoll = monthlySollStatsForYear(year, annualMonths);
 
   return (
     <>
@@ -188,6 +221,13 @@ export default async function ZeitenPage() {
           </ul>
         </div>
       ) : null}
+
+      <YearTimeBalancePanel
+        balance={yearBalance}
+        throughDateIso={today}
+        annualSummary={annualSummary}
+        monthlySoll={monthlySoll}
+      />
 
       {(rejectedEntries ?? []).length > 0 ? (
         <div className="callout callout-danger" role="alert" style={{ marginBottom: 16 }}>
