@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { expandLeaveRequests } from '@/lib/schedule/conflicts';
+import type { LeaveDay } from '@/lib/schedule/conflicts';
+import { loadMergedLeaveDaysForRange } from '@/lib/schedule/load-leave-days';
 import {
   assertEmployeesSelectableForSchedule,
   type ScheduleEmployeePick,
@@ -13,13 +14,13 @@ async function loadValidationData(
 ): Promise<{
   employees: ScheduleEmployeePick[];
   workAreas: ScheduleWorkAreaPick[];
-  leaveDays: ReturnType<typeof expandLeaveRequests>;
+  leaveDays: LeaveDay[];
 }> {
   const sorted = [...planDates].filter(Boolean).sort();
   const minDate = sorted[0] ?? '';
   const maxDate = sorted[sorted.length - 1] ?? minDate;
 
-  const [{ data: employees }, { data: workAreas }, { data: leaveRows }] = await Promise.all([
+  const [{ data: employees }, { data: workAreas }, leaveDays] = await Promise.all([
     supabase
       .from('profiles')
       .select('id, first_name, last_name, work_area_id')
@@ -30,22 +31,14 @@ async function loadValidationData(
       .select('id, name, is_active, schedule_assignable')
       .eq('tenant_id', tenantId),
     minDate && maxDate
-      ? supabase
-          .from('leave_requests')
-          .select('user_id, start_date, end_date, leave_type, status')
-          .eq('tenant_id', tenantId)
-          .eq('status', 'approved')
-          .lte('start_date', maxDate)
-          .gte('end_date', minDate)
-      : Promise.resolve({ data: null, error: null }),
+      ? loadMergedLeaveDaysForRange(supabase, tenantId, minDate, maxDate)
+      : Promise.resolve([]),
   ]);
-
-  const leaveRowsList = leaveRows ?? [];
 
   return {
     employees: (employees ?? []) as ScheduleEmployeePick[],
     workAreas: (workAreas ?? []) as ScheduleWorkAreaPick[],
-    leaveDays: expandLeaveRequests(leaveRowsList),
+    leaveDays,
   };
 }
 
@@ -54,12 +47,13 @@ export async function assertNewScheduleMembersAllowed(
   tenantId: string,
   userIds: string[],
   planDates: string[],
+  planTime?: { start: string; end: string },
 ): Promise<void> {
   const unique = [...new Set(userIds.filter(Boolean))];
   if (!unique.length || !planDates.length) return;
 
   const { employees, workAreas, leaveDays } = await loadValidationData(supabase, tenantId, planDates);
-  assertEmployeesSelectableForSchedule(employees, unique, workAreas, planDates, leaveDays);
+  assertEmployeesSelectableForSchedule(employees, unique, workAreas, planDates, leaveDays, planTime);
 }
 
 export async function assertScheduleMemberUpdatesAllowed(
@@ -70,11 +64,12 @@ export async function assertScheduleMemberUpdatesAllowed(
   previousMemberIds: Set<string>,
   previousForemanId: string | null,
   planDates: string[],
+  planTime?: { start: string; end: string },
 ): Promise<void> {
   const newlyAdded = submittedMemberIds.filter((id) => !previousMemberIds.has(id));
   const toValidate = [...new Set(newlyAdded)];
   if (foremanId && foremanId !== previousForemanId) {
     toValidate.push(foremanId);
   }
-  await assertNewScheduleMembersAllowed(supabase, tenantId, toValidate, planDates);
+  await assertNewScheduleMembersAllowed(supabase, tenantId, toValidate, planDates, planTime);
 }

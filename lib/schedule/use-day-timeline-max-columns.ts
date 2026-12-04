@@ -11,7 +11,7 @@ import {
 export const DAY_TIMELINE_MIN_COLUMN_PX = 200;
 
 /** Breite der Stundenleiste — muss zu `.schedule-day-timeline-hours` passen. */
-export const DAY_TIMELINE_HOURS_WIDTH_PX = 52;
+export const DAY_TIMELINE_HOURS_WIDTH_PX = 72;
 
 function maxColumnsForGridWidth(widthPx: number): number {
   const usable = Math.max(0, widthPx - 8);
@@ -22,13 +22,13 @@ function maxColumnsForGridWidth(widthPx: number): number {
 export type DayTimelineViewportMeasure = {
   /** Max. nebeneinander sichtbare Spalten (0 = noch nicht gemessen). */
   maxColumns: number;
-  /** Sichtbare Rasterbreite in px (Scrollport minus Stundenleiste). */
+  /** Sichtbare Rasterbreite in px (`.schedule-day-timeline-grid-scroll`). */
   gridViewportPx: number;
 };
 
 /**
- * Misst den Tages-Scrollport: sichtbare Rasterbreite und max. Spalten.
- * `scrollRef` = äußeres `.schedule-day-timeline-scroll`.
+ * Misst den Raster-Scrollport: sichtbare Breite und max. Spalten.
+ * `scrollRef` = `.schedule-day-timeline-grid-scroll` (nur Horizontal-Scroll der Karten).
  */
 export function useDayTimelineMaxVisibleColumns(
   scrollRef: RefObject<HTMLElement | null>,
@@ -43,7 +43,7 @@ export function useDayTimelineMaxVisibleColumns(
     if (!el) return;
 
     const update = () => {
-      const w = Math.max(0, el.clientWidth - DAY_TIMELINE_HOURS_WIDTH_PX);
+      const w = Math.max(0, el.clientWidth);
       if (w <= 0) return;
       setMeasure({
         gridViewportPx: w,

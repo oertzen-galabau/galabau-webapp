@@ -1,5 +1,8 @@
 import { dateInRange } from '@/lib/schedule/week';
 
+import type { LeaveDayPart } from '@/lib/schedule/conflicts';
+import type { EmployeeFixedAbsenceReason } from '@/lib/leave/fixed-absences';
+
 export type LeaveCalendarRequest = {
   id: string;
   user_id: string;
@@ -7,6 +10,10 @@ export type LeaveCalendarRequest = {
   start_date: string;
   end_date: string;
   status: string;
+  day_part?: LeaveDayPart;
+  source?: 'request' | 'fixed';
+  fixed_reason?: EmployeeFixedAbsenceReason;
+  note?: string | null;
 };
 
 export type LeaveCalendarBarLayout = {

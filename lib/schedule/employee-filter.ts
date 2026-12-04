@@ -1,4 +1,8 @@
-import { leaveOnDate, type LeaveDay } from '@/lib/schedule/conflicts';
+import {
+  isUserAbsentForEntry,
+  isUserAbsentFullDay,
+} from '@/lib/leave/absence-overlap';
+import type { LeaveDay } from '@/lib/schedule/conflicts';
 
 export type ScheduleEmployeePick = {
   id: string;
@@ -22,6 +26,8 @@ export type ScheduleEmployeeListFilter = {
   showNonAssignable: boolean;
   planDates?: string[];
   leaveDays?: LeaveDay[];
+  /** Optional: Einsatz-Uhrzeiten für Halbtags-Abwesenheiten */
+  planTime?: { start: string; end: string };
 };
 
 export function normalizeScheduleSearchQuery(query: string): string {
@@ -36,13 +42,25 @@ export function assignableWorkAreaIds(workAreas: ScheduleWorkAreaPick[]): Set<st
   return new Set(workAreas.filter((a) => a.is_active && a.schedule_assignable).map((a) => a.id));
 }
 
+function isAbsentOnPlanDate(
+  userId: string,
+  date: string,
+  leaveDays: LeaveDay[],
+  planTime?: { start: string; end: string },
+): boolean {
+  if (planTime) {
+    return isUserAbsentForEntry(leaveDays, userId, date, planTime.start, planTime.end);
+  }
+  return isUserAbsentFullDay(leaveDays, userId, date);
+}
 export function isAbsentOnAnyPlanDate(
   userId: string,
   planDates: string[],
   leaveDays: LeaveDay[],
+  planTime?: { start: string; end: string },
 ): boolean {
   for (const date of planDates) {
-    if (leaveOnDate(leaveDays, userId, date)) return true;
+    if (isAbsentOnPlanDate(userId, date, leaveDays, planTime)) return true;
   }
   return false;
 }
@@ -60,9 +78,12 @@ export function isEmployeeSelectableForSchedule(
   workAreas: ScheduleWorkAreaPick[],
   planDates: string[],
   leaveDays: LeaveDay[],
+  planTime?: { start: string; end: string },
 ): boolean {
   if (!isEmployeeAssignableToSchedule(employee, workAreas)) return false;
-  if (planDates.length && isAbsentOnAnyPlanDate(employee.id, planDates, leaveDays)) return false;
+  if (planDates.length && isAbsentOnAnyPlanDate(employee.id, planDates, leaveDays, planTime)) {
+    return false;
+  }
   return true;
 }
 
@@ -73,6 +94,7 @@ export function scheduleEmployeeSelectionIssue(
   workAreas: ScheduleWorkAreaPick[],
   planDates: string[],
   leaveDays: LeaveDay[],
+  planTime?: { start: string; end: string },
 ): ScheduleEmployeeSelectionIssue | null {
   if (
     employee.work_area_id &&
@@ -80,7 +102,9 @@ export function scheduleEmployeeSelectionIssue(
   ) {
     return 'non_assignable_area';
   }
-  if (planDates.length && isAbsentOnAnyPlanDate(employee.id, planDates, leaveDays)) return 'absent';
+  if (planDates.length && isAbsentOnAnyPlanDate(employee.id, planDates, leaveDays, planTime)) {
+    return 'absent';
+  }
   return null;
 }
 
@@ -92,7 +116,7 @@ export function scheduleEmployeeSelectionErrorMessage(
     case 'non_assignable_area':
       return `${name} gehört zu einem Bereich, der nicht für die Einsatzplanung vorgesehen ist.`;
     case 'absent':
-      return `${name} ist an mindestens einem gewählten Tag genehmigt abwesend.`;
+      return `${name} ist an mindestens einem gewählten Tag (im Einsatzzeitraum) abwesend.`;
     default:
       return `${name} kann nicht eingeplant werden.`;
   }
@@ -104,12 +128,19 @@ export function assertEmployeesSelectableForSchedule(
   workAreas: ScheduleWorkAreaPick[],
   planDates: string[],
   leaveDays: LeaveDay[],
+  planTime?: { start: string; end: string },
 ): void {
   const byId = new Map(employees.map((e) => [e.id, e]));
   for (const userId of userIds) {
     const employee = byId.get(userId);
     if (!employee) continue;
-    const issue = scheduleEmployeeSelectionIssue(employee, workAreas, planDates, leaveDays);
+    const issue = scheduleEmployeeSelectionIssue(
+      employee,
+      workAreas,
+      planDates,
+      leaveDays,
+      planTime,
+    );
     if (issue) {
       throw new Error(scheduleEmployeeSelectionErrorMessage(employeeDisplayName(employee), issue));
     }
@@ -125,13 +156,14 @@ export function filterScheduleEmployeesForPicker(
   const assignableIds = assignableWorkAreaIds(workAreas);
   const planDates = filter.planDates ?? [];
   const leaveDays = filter.leaveDays ?? [];
+  const planTime = filter.planTime;
 
   return employees.filter((e) => {
     if (!filter.showNonAssignable) {
       if (e.work_area_id && !assignableIds.has(e.work_area_id)) return false;
     }
 
-    if (planDates.length && isAbsentOnAnyPlanDate(e.id, planDates, leaveDays)) {
+    if (planDates.length && isAbsentOnAnyPlanDate(e.id, planDates, leaveDays, planTime)) {
       return false;
     }
 

@@ -5,7 +5,9 @@ import {
   yearFirstDay,
   yearLastDay,
 } from '@/lib/leave/calendar-month';
+import { fixedAbsencesToCalendarRequests } from '@/lib/leave/fixed-calendar-entries';
 import type { LeaveCalendarRequest } from '@/lib/leave/calendar-layout';
+import type { EmployeeFixedAbsenceRow } from '@/lib/leave/fixed-absences';
 import type { Profile, TenantWorkArea } from '@/lib/types/database';
 
 export type TeamLeaveCalendarData = {
@@ -38,6 +40,7 @@ export async function loadTeamLeaveCalendarData(
     { data: calendarRows, error: calError },
     { data: companyHolidays },
     { data: bridgeDays },
+    { data: fixedAbsenceRows },
   ] = await Promise.all([
     supabase
       .from('profiles')
@@ -68,6 +71,10 @@ export async function loadTeamLeaveCalendarData(
       .eq('tenant_id', tenantId)
       .gte('date', rangeStart)
       .lte('date', rangeEnd),
+    supabase
+      .from('employee_fixed_absences')
+      .select('id, tenant_id, user_id, weekday, day_part, reason, note')
+      .eq('tenant_id', tenantId),
   ]);
 
   if (empError) {
@@ -77,7 +84,13 @@ export async function loadTeamLeaveCalendarData(
     throw new Error(`Abwesenheiten konnten nicht geladen werden: ${calError.message}`);
   }
 
-  const requests = (calendarRows ?? []) as LeaveCalendarRequest[];
+  const fromRequests = (calendarRows ?? []) as LeaveCalendarRequest[];
+  const fromFixed = fixedAbsencesToCalendarRequests(
+    (fixedAbsenceRows ?? []) as EmployeeFixedAbsenceRow[],
+    rangeStart,
+    rangeEnd,
+  );
+  const requests = [...fromRequests, ...fromFixed];
 
   return {
     year,

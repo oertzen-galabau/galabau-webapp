@@ -48,7 +48,7 @@ export function TenantContactPersonRow({ person, canManage }: Props) {
                 title={editing ? 'Schließen' : 'Bearbeiten'}
                 onClick={() => setEditing((v) => !v)}
               >
-                {editing ? 'Schließen' : <EditToggleLabel announceForScreenReader={false} />}
+                <EditToggleLabel open={editing} announceForScreenReader={false} />
               </button>
               <form action={setTenantContactPersonActive}>
                 <input type="hidden" name="id" value={person.id} />

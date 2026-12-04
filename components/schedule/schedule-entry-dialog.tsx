@@ -10,16 +10,23 @@ import {
 } from '@/lib/actions/schedule';
 import {
   buildExternalWorkersText,
+  contactSelectionKey,
+  formatExternalWorkerEntry,
+  partnerSelectionKey,
   parseExternalWorkersText,
 } from '@/lib/schedule/external-workers-text';
 import { findEquipmentUsageOnPlanDates } from '@/lib/schedule/equipment-day-exclusive';
 import type { ScheduleEntryView } from '@/lib/schedule/load-plan-data';
 import { equipmentScheduleLabel } from '@/lib/equipment/labels';
 import { equipmentTypeCssClass } from '@/lib/equipment/type-display';
-import { partnerOptionLabel } from '@/lib/partners/kind';
 import { partnerSettingsListPath } from '@/lib/partners/paths';
 import type { LeaveDay } from '@/lib/schedule/conflicts';
 import type { SchedulePlanData } from '@/lib/schedule/load-plan-data';
+import { DEFAULT_MONTH_WORKING_HOURS } from '@/lib/annual-working-hours/defaults';
+import {
+  plannedWorkTimesForDay,
+  type PlannedWorkTimes,
+} from '@/lib/annual-working-hours/planned-pauses';
 import { todayIsoInBerlin } from '@/lib/schedule/week';
 import { ScheduleEntryDayPicker } from '@/components/schedule/schedule-entry-day-picker';
 import { ScheduleMemberPicker } from '@/components/schedule/schedule-member-picker';
@@ -29,6 +36,7 @@ export type ScheduleSubcontractorOption = {
   id: string;
   name: string;
   contact_person: string | null;
+  contacts: { id: string; name: string }[];
 };
 
 type Props = {
@@ -45,6 +53,8 @@ type Props = {
   defaultSiteId?: string;
   defaultDay?: string;
   weekDays?: string[];
+  /** Arbeitszeiten aus Jahresarbeitszeiten (pro Tag) für neue Einsätze */
+  plannedWorkTimesByDay?: Record<string, PlannedWorkTimes>;
   /** Nur ansehen (Mitarbeiter ohne schedule.manage) */
   readOnly?: boolean;
   /** Buchungsnummer Schlechtwetter aus Lohnregeln (Anzeige) */
@@ -65,6 +75,7 @@ export function ScheduleEntryDialog({
   defaultSiteId,
   defaultDay,
   weekDays,
+  plannedWorkTimesByDay = {},
   readOnly = false,
   badWeatherBookingCode = '8110',
 }: Props) {
@@ -78,7 +89,7 @@ export function ScheduleEntryDialog({
     () => parseExternalWorkersText(entry?.external_workers_text, subcontractors),
     [entry?.external_workers_text, subcontractors],
   );
-  const partnerInitialSet = new Set(externalInitial.selectedPartnerIds);
+  const selectionInitialSet = new Set(externalInitial.selectedKeys);
   const formKey = entry?.id ?? `new-${defaultSiteId ?? ''}-${defaultDay ?? ''}`;
   const [tabState, setTabState] = useState<{ key: string; tab: 'details' | 'equipment' }>({
     key: formKey,
@@ -95,6 +106,23 @@ export function ScheduleEntryDialog({
     setPlanDates([...initialPlanDays]);
   }, [formKey, initialPlanDays.join(',')]);
 
+  const workTimesDay = planDates[0] ?? primaryDay;
+  const defaultWorkTimes =
+    plannedWorkTimesByDay[workTimesDay] ??
+    plannedWorkTimesForDay(workTimesDay, DEFAULT_MONTH_WORKING_HOURS);
+
+  const [planStartTime, setPlanStartTime] = useState(() =>
+    (entry?.start_time ?? defaultWorkTimes.start).slice(0, 5),
+  );
+  const [planEndTime, setPlanEndTime] = useState(() =>
+    (entry?.end_time ?? defaultWorkTimes.end).slice(0, 5),
+  );
+
+  useEffect(() => {
+    setPlanStartTime((entry?.start_time ?? defaultWorkTimes.start).slice(0, 5));
+    setPlanEndTime((entry?.end_time ?? defaultWorkTimes.end).slice(0, 5));
+  }, [formKey, workTimesDay, defaultWorkTimes.start, defaultWorkTimes.end, entry?.start_time, entry?.end_time]);
+
   const equipmentPlanDates = planDates.length ? planDates : initialPlanDays;
   const excludeEntryId = entry?.id ?? null;
 
@@ -106,11 +134,11 @@ export function ScheduleEntryDialog({
       setError('Bitte mindestens einen Tag auswählen.');
       return;
     }
-    const partnerIds = formData.getAll('external_partner_id[]').map(String);
+    const selectionKeys = formData.getAll('external_selection[]').map(String);
     const extra = String(formData.get('external_workers_extra') ?? '');
     formData.set(
       'external_workers_text',
-      buildExternalWorkersText(partnerIds, subcontractors, extra),
+      buildExternalWorkersText(selectionKeys, subcontractors, extra),
     );
     formData.set('start_date', planDate || entry!.start_date);
     startTransition(async () => {
@@ -205,19 +233,23 @@ export function ScheduleEntryDialog({
           <label>
             Von (Uhrzeit)
             <input
+              key={`start-${formKey}-${workTimesDay}-${defaultWorkTimes.start}`}
               type="time"
               name="start_time"
               disabled={fieldsDisabled}
-              defaultValue={entry?.start_time ?? '07:00'}
+              value={planStartTime}
+              onChange={(e) => setPlanStartTime(e.target.value)}
             />
           </label>
           <label>
             Bis (Uhrzeit)
             <input
+              key={`end-${formKey}-${workTimesDay}-${defaultWorkTimes.end}`}
               type="time"
               name="end_time"
               disabled={fieldsDisabled}
-              defaultValue={entry?.end_time ?? '16:00'}
+              value={planEndTime}
+              onChange={(e) => setPlanEndTime(e.target.value)}
             />
           </label>
         </div>
@@ -258,6 +290,7 @@ export function ScheduleEntryDialog({
                 workAreas={workAreas}
                 planDates={planDates.length ? planDates : initialPlanDays}
                 leaveDays={leaveDays}
+                planTime={{ start: planStartTime, end: planEndTime }}
                 initialSelectedIds={initialMemberIds}
                 initialBadWeatherIds={initialBadWeatherIds}
                 initialForemanId={entry?.foreman_user_id ?? null}
@@ -348,19 +381,40 @@ export function ScheduleEntryDialog({
               )}
             </p>
           ) : (
-            <div className="input-form-checkboxes">
-              {subcontractors.map((p) => (
-                <label key={p.id} className="input-form-checkbox">
-                  <input
-                    type="checkbox"
-                    name="external_partner_id[]"
-                    value={p.id}
-                    disabled={fieldsDisabled}
-                    defaultChecked={partnerInitialSet.has(p.id)}
-                  />
-                  {partnerOptionLabel(p)}
-                </label>
-              ))}
+            <div className="input-form-checkboxes schedule-entry-external-list">
+              {subcontractors.map((p) => {
+                const contacts = (p.contacts ?? []).filter((c) => c.name.trim());
+                if (contacts.length === 0) {
+                  const key = partnerSelectionKey(p.id);
+                  return (
+                    <label key={key} className="input-form-checkbox">
+                      <input
+                        type="checkbox"
+                        name="external_selection[]"
+                        value={key}
+                        disabled={fieldsDisabled}
+                        defaultChecked={selectionInitialSet.has(key)}
+                      />
+                      {formatExternalWorkerEntry(p.name, p.contact_person)}
+                    </label>
+                  );
+                }
+                return contacts.map((c) => {
+                  const key = contactSelectionKey(c.id);
+                  return (
+                    <label key={key} className="input-form-checkbox">
+                      <input
+                        type="checkbox"
+                        name="external_selection[]"
+                        value={key}
+                        disabled={fieldsDisabled}
+                        defaultChecked={selectionInitialSet.has(key)}
+                      />
+                      {formatExternalWorkerEntry(p.name, c.name)}
+                    </label>
+                  );
+                });
+              })}
             </div>
           )}
           <label className="input-form-span-full schedule-entry-external-extra">

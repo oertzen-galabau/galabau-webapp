@@ -18,23 +18,28 @@ type Props = {
   savedYears: number[];
 };
 
-const FIELD_KEYS: { key: keyof MonthWorkingHoursInput; label: string }[] = [
-  { key: 'work_start', label: 'Arbeitsbeginn' },
-  { key: 'work_end_normal', label: 'Arbeitsende' },
-  { key: 'work_end_friday', label: 'Arbeitsende Fr.' },
-  { key: 'breakfast_start', label: 'Frühstück von' },
-  { key: 'breakfast_end', label: 'Frühstück bis' },
-  { key: 'lunch_start', label: 'Mittag von' },
-  { key: 'lunch_end', label: 'Mittag bis' },
-  { key: 'lunch2_start', label: 'Mittag 2 von' },
-  { key: 'lunch2_end', label: 'Mittag 2 bis' },
+const ALL_FIELDS: { key: keyof MonthWorkingHoursInput; label: string }[] = [
+  { key: 'work_start', label: 'Beginn Mo–Do' },
+  { key: 'work_end_normal', label: 'Ende Mo–Do' },
+  { key: 'breakfast_start', label: 'Frühstück von Mo–Do' },
+  { key: 'breakfast_end', label: 'Frühstück bis Mo–Do' },
+  { key: 'lunch_start', label: 'Mittag von Mo–Do' },
+  { key: 'lunch_end', label: 'Mittag bis Mo–Do' },
+  { key: 'lunch2_start', label: 'Mittag 2 von Mo–Do' },
+  { key: 'lunch2_end', label: 'Mittag 2 bis Mo–Do' },
+  { key: 'work_start_friday', label: 'Beginn Fr' },
+  { key: 'work_end_friday', label: 'Ende Fr' },
+  { key: 'breakfast_start_friday', label: 'Frühstück von Fr' },
+  { key: 'breakfast_end_friday', label: 'Frühstück bis Fr' },
 ];
 
 function yearOptions(savedYears: number[], activeYear: number): number[] {
   const set = new Set(savedYears);
   set.add(activeYear);
   set.add(new Date().getFullYear());
-  return [...set].sort((a, b) => b - a);
+  set.add(activeYear + 1);
+  if (activeYear > 2000) set.add(activeYear - 1);
+  return [...set].sort((a, b) => a - b);
 }
 
 export function TenantAnnualWorkingHoursForm({ year, months: initialMonths, savedYears }: Props) {
@@ -46,7 +51,12 @@ export function TenantAnnualWorkingHoursForm({ year, months: initialMonths, save
     () =>
       months.map((month) => {
         const normal = netDayMinutes(month.work_start, month.work_end_normal, month);
-        const friday = netDayMinutes(month.work_start, month.work_end_friday, month, 'friday');
+        const friday = netDayMinutes(
+          month.work_start_friday,
+          month.work_end_friday,
+          month,
+          'friday',
+        );
         return formatHoursMinutes(weeklyMinutesFromDayMinutes(normal, friday));
       }),
     [months],
@@ -70,38 +80,31 @@ export function TenantAnnualWorkingHoursForm({ year, months: initialMonths, save
         automatisch berechnet; Zwischenrechnungen (Tageszählung) werden nicht angezeigt.
       </p>
 
-      <div className="inline-actions" style={{ marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
+      <div className="inline-actions annual-hours-year-switch" style={{ marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
         <span className="muted">Kalenderjahr:</span>
         {years.map((y) => (
           <Link
             key={y}
             href={`/app/einstellungen?tab=jahresarbeitszeiten&year=${y}`}
-            className={y === year ? 'primary-button primary-button--compact' : 'text-button'}
-            style={y === year ? undefined : { padding: '4px 10px' }}
+            className={
+              y === year
+                ? 'primary-button primary-button--compact'
+                : 'secondary-button secondary-button--compact'
+            }
           >
             {y}
           </Link>
         ))}
-        {!years.includes(year + 1) ? (
-          <Link href={`/app/einstellungen?tab=jahresarbeitszeiten&year=${year + 1}`} className="text-button">
-            + {year + 1}
-          </Link>
-        ) : null}
-        {year > 2000 && !years.includes(year - 1) ? (
-          <Link href={`/app/einstellungen?tab=jahresarbeitszeiten&year=${year - 1}`} className="text-button">
-            {year - 1}
-          </Link>
-        ) : null}
       </div>
 
       <form action={saveTenantAnnualWorkingHours}>
         <input type="hidden" name="year" value={year} />
-        <div className="data-table-wrap">
+        <div className="data-table-wrap annual-hours-table-wrap">
           <table className="data-table time-overview-table annual-hours-table">
             <thead>
               <tr>
                 <th>Monat</th>
-                {FIELD_KEYS.map((f) => (
+                {ALL_FIELDS.map((f) => (
                   <th key={f.key}>{f.label}</th>
                 ))}
                 <th>Wochen-Arbeitszeit</th>
@@ -111,7 +114,7 @@ export function TenantAnnualWorkingHoursForm({ year, months: initialMonths, save
               {MONTH_LABELS.map((label, index) => (
                 <tr key={label}>
                   <td>{label}</td>
-                  {FIELD_KEYS.map((f) => (
+                  {ALL_FIELDS.map((f) => (
                     <td key={f.key}>
                       <input
                         type="time"

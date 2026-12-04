@@ -3,11 +3,14 @@ import assert from 'node:assert/strict';
 import {
   DAY_TIMELINE_MAX_VISIBLE_COLUMNS,
   DAY_TIMELINE_MAX_VISIBLE_COLUMNS_COMPACT,
+  DAY_TIMELINE_PX_PER_HOUR,
   DAY_TIMELINE_START_MIN,
   dayTimelineGridWidthPercent,
   entryBlockLayout,
   layoutDayTimelineColumns,
+  minutesToTime,
   nowLinePercent,
+  shiftPlanTimesByDeltaPx,
   timeToMinutes,
 } from '@/lib/schedule/day-timeline';
 
@@ -124,5 +127,28 @@ describe('nowLinePercent', () => {
     const pct = nowLinePercent(now, '2026-10-18');
     assert.ok(pct !== null);
     assert.ok(pct! > 50 && pct! < 70);
+  });
+});
+
+describe('minutesToTime', () => {
+  it('formatiert Minuten', () => {
+    assert.equal(minutesToTime(8 * 60 + 30), '08:30');
+    assert.equal(minutesToTime(14 * 60 + 30), '14:30');
+  });
+});
+
+describe('shiftPlanTimesByDeltaPx', () => {
+  it('verschiebt um eine Stunde nach unten', () => {
+    const next = shiftPlanTimesByDeltaPx('08:00', '14:30', DAY_TIMELINE_PX_PER_HOUR);
+    assert.deepEqual(next, { start: '09:00', end: '15:30' });
+  });
+
+  it('ignoriert Bewegung unter Snap', () => {
+    assert.equal(shiftPlanTimesByDeltaPx('08:00', '14:30', 5), null);
+  });
+
+  it('klemmt ans Tagesende und behält Dauer', () => {
+    const next = shiftPlanTimesByDeltaPx('16:00', '19:00', DAY_TIMELINE_PX_PER_HOUR * 3);
+    assert.deepEqual(next, { start: '17:00', end: '20:00' });
   });
 });

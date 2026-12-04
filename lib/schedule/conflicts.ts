@@ -24,10 +24,16 @@ export type ScheduleConflict = {
   kind: 'person' | 'equipment';
 };
 
+export type LeaveDayPart = 'full' | 'morning' | 'afternoon';
+
 export type LeaveDay = {
   userId: string;
   date: string;
   leaveType: string;
+  dayPart?: LeaveDayPart;
+  source?: 'request' | 'fixed';
+  fixedReason?: 'teilzeit' | 'berufsschule' | 'sonstige';
+  note?: string | null;
 };
 
 function timeToMinutes(t: string): number {
@@ -134,7 +140,13 @@ export function expandLeaveRequests(
     if (row.status !== 'approved') continue;
     let cur = row.start_date;
     while (cur <= row.end_date) {
-      out.push({ userId: row.user_id, date: cur, leaveType: row.leave_type });
+      out.push({
+        userId: row.user_id,
+        date: cur,
+        leaveType: row.leave_type,
+        dayPart: 'full',
+        source: 'request',
+      });
       cur = addDays(cur, 1);
     }
   }

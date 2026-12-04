@@ -22,6 +22,7 @@ type Props = {
   mustChangePassword: boolean;
   invitation: EmployeeInvitation | null;
   canManageInvites: boolean;
+  phone?: string | null;
 };
 
 const initialState: EmployeeInviteResult | null = null;
@@ -43,6 +44,7 @@ export function EmployeeInvitationPanel({
   mustChangePassword,
   invitation,
   canManageInvites,
+  phone,
 }: Props) {
   const [state, action, pending] = useActionState(regenerateEmployeeInvite, initialState);
   const [resendState, resendAction, resendPending] = useActionState(
@@ -73,7 +75,11 @@ export function EmployeeInvitationPanel({
           ungültig.
         </p>
       ) : (
-        <p className="muted">Erstlogin abgeschlossen.</p>
+        <p className="muted">
+          Erstlogin abgeschlossen. Sie können trotzdem neue Zugangsdaten erzeugen und per WhatsApp, E-Mail oder
+          Kopieren weitergeben — der Mitarbeiter muss dann den Einladungslink nutzen; der normale Login mit dem
+          bisherigen Passwort ist bis dahin nicht möglich.
+        </p>
       )}
 
       {invitation && (
@@ -94,10 +100,7 @@ export function EmployeeInvitationPanel({
       )}
 
       {state?.ok && (
-        <EmployeeInviteCredentials
-          title="Neue Zugangsdaten"
-          result={state}
-        />
+        <EmployeeInviteCredentials title="Neue Zugangsdaten" result={state} phone={phone} />
       )}
 
       {state && !state.ok && (
@@ -109,9 +112,9 @@ export function EmployeeInvitationPanel({
       {revokeState?.ok && <p className="form-success">{revokeState.message}</p>}
       {revokeState && !revokeState.ok && <p className="form-error">{revokeState.error}</p>}
 
-      {canManageInvites && mustChangePassword && (
+      {canManageInvites && (
         <div className="inline-actions employee-invitation-actions" style={{ marginTop: 12, flexWrap: 'wrap', gap: '8px 16px' }}>
-          {invitation && (status === 'pending' || status === 'expired') && (
+          {mustChangePassword && invitation && (status === 'pending' || status === 'expired') && (
             <>
               {status === 'pending' && (
                 <form action={resendAction} className="inline-actions" style={{ display: 'inline' }}>
@@ -128,6 +131,12 @@ export function EmployeeInvitationPanel({
                 </button>
               </form>
             </>
+          )}
+          {!mustChangePassword && (
+            <p className="muted" style={{ flexBasis: '100%', margin: '0 0 4px', color: 'var(--warning)' }}>
+              Achtung: Neue Zugangsdaten sperren den normalen Login, bis der Mitarbeiter den Einladungslink
+              abgeschlossen hat.
+            </p>
           )}
           <form action={action} className="inline-actions" style={{ display: 'inline' }}>
             <input type="hidden" name="user_id" value={memberId} />

@@ -95,7 +95,7 @@ function PartnerLocationItem({
           title={editing ? 'Schließen' : 'Bearbeiten'}
           onClick={() => setEditing((v) => !v)}
         >
-          {editing ? 'Schließen' : <EditToggleLabel announceForScreenReader={false} />}
+          <EditToggleLabel open={editing} announceForScreenReader={false} />
         </button>
         <form action={setPartnerLocationActive}>
           <input type="hidden" name="id" value={location.id} />
@@ -125,7 +125,9 @@ function PartnerLocationItem({
               <textarea name="notes" rows={2} defaultValue={location.notes ?? ''} />
             </label>
           </div>
-          <button type="submit" className="primary-button primary-button--compact">Speichern</button>
+          <div className="input-form-actions">
+            <button type="submit" className="primary-button primary-button--compact">Speichern</button>
+          </div>
         </form>
       )}
     </li>
@@ -202,7 +204,7 @@ function PartnerContactItem({
           title={editing ? 'Schließen' : 'Bearbeiten'}
           onClick={() => setEditing((v) => !v)}
         >
-          {editing ? 'Schließen' : <EditToggleLabel announceForScreenReader={false} />}
+          <EditToggleLabel open={editing} announceForScreenReader={false} />
         </button>
         <form action={setPartnerContactActive}>
           <input type="hidden" name="id" value={contact.id} />
@@ -226,7 +228,7 @@ function PartnerContactItem({
             <label>Funktion<input name="role_title" defaultValue={contact.role_title ?? ''} /></label>
             <label>Telefon<input name="phone" type="tel" defaultValue={contact.phone ?? ''} /></label>
             <label>E-Mail<input name="email" type="email" defaultValue={contact.email ?? ''} /></label>
-            <label>
+            <label className="input-form-span-full">
               Standort (optional)
               <select name="location_id" defaultValue={contact.location_id ?? ''}>
                 <option value="">— nicht zugeordnet —</option>
@@ -238,7 +240,9 @@ function PartnerContactItem({
               </select>
             </label>
           </div>
-          <button type="submit" className="primary-button primary-button--compact">Speichern</button>
+          <div className="input-form-actions">
+            <button type="submit" className="primary-button primary-button--compact">Speichern</button>
+          </div>
         </form>
       )}
     </li>
@@ -271,7 +275,7 @@ function PartnerContactCreateForm({
         <label>Funktion<input name="role_title" /></label>
         <label>Telefon<input name="phone" type="tel" /></label>
         <label>E-Mail<input name="email" type="email" /></label>
-        <label>
+        <label className="input-form-span-full">
           Standort (optional)
           <select name="location_id" defaultValue="">
             <option value="">— nicht zugeordnet —</option>

@@ -16,6 +16,7 @@ import { LeaveRequestForm } from '@/components/leave/leave-request-form';
 import { AppDialog } from '@/components/ui/app-dialogs';
 import { AppSelect } from '@/components/ui/app-select';
 import {
+  calendarBarLayoutStyle,
   calendarBarTitle,
   calendarBarTone,
   type LeaveCalendarViewer,
@@ -407,6 +408,12 @@ export function LeaveTeamCalendarClient({ data, canRequest, viewer }: Props) {
                       viewer,
                       item.request.user_id,
                     );
+                    const calOpts = {
+                      dayPart: item.request.day_part,
+                      fixedReason: item.request.fixed_reason,
+                      note: item.request.note,
+                      source: item.request.source,
+                    };
                     const title = calendarBarTitle(
                       item.request.leave_type,
                       item.request.start_date,
@@ -414,14 +421,21 @@ export function LeaveTeamCalendarClient({ data, canRequest, viewer }: Props) {
                       item.request.status,
                       viewer,
                       item.request.user_id,
+                      calOpts,
+                    );
+                    const barGeom = calendarBarLayoutStyle(
+                      item.colStart,
+                      item.colSpan,
+                      dayColMinPx,
+                      item.request.day_part,
                     );
                     return (
                       <div
                         key={item.request.id}
                         className={`leave-calendar-bar leave-calendar-bar--${tone}`}
                         style={{
-                          left: item.colStart * dayColMinPx + 2,
-                          width: Math.max(0, item.colSpan * dayColMinPx - 4),
+                          left: barGeom.left,
+                          width: barGeom.width,
                           top: 6 + item.row * rowLanePx,
                         }}
                         title={title}

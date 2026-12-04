@@ -208,15 +208,23 @@ export default async function ZeitenPage() {
       {(rejectedEntries ?? []).length > 0 && (
         <section className="panel form-panel" id="korrektur" style={{ marginBottom: 16 }}>
           <h2>Zu korrigieren</h2>
-          <p className="muted">
-            Folgende Zeiteinträge wurden abgelehnt. Bitte korrigieren und erneut einreichen.
-          </p>
+          {canApprove ? (
+            <p className="muted">
+              Folgende Zeiteinträge wurden abgelehnt. Bitte korrigieren und erneut einreichen.
+            </p>
+          ) : (
+            <p className="muted">
+              Folgende Zeiteinträge wurden abgelehnt. Zeiten können nur über die Live-Zeiterfassung
+              erfasst werden — bitte die Verwaltung um Korrektur bitten.
+            </p>
+          )}
           {(rejectedEntries ?? []).map((entry) => (
             <article key={entry.id} className="time-correction-card">
               <div className="callout callout-danger" style={{ marginBottom: 16 }}>
                 <strong>Abgelehnt am {entry.work_date}</strong>
                 <p>{entry.rejection_reason}</p>
               </div>
+              {canApprove ? (
               <TimeEntrySaveForm
                 action={resubmitTimeEntryAction}
                 hiddenFields={<input type="hidden" name="id" value={entry.id} />}
@@ -236,37 +244,49 @@ export default async function ZeitenPage() {
                 badWeatherSeasonStart={badWeatherSeasonStart}
                 badWeatherSeasonEnd={badWeatherSeasonEnd}
               />
+              ) : null}
             </article>
           ))}
         </section>
       )}
 
-      <section className="panel form-panel">
-        <h2>Neuer Zeiteintrag</h2>
-        {formsDisabled ? (
+      {canApprove ? (
+        <section className="panel form-panel">
+          <h2>Neuer Zeiteintrag</h2>
+          {formsDisabled ? (
+            <p className="muted">
+              Zeiterfassung ist vorübergehend nicht möglich, weil keine Baustellen geladen werden konnten.
+            </p>
+          ) : (
+            <TimeEntrySaveForm
+              action={saveTimeEntryAction}
+              sites={sites}
+              submitLabel="Speichern"
+              minDate={minEditableWorkDate(today)}
+              maxDate={today}
+              compact
+              badWeatherSeasonStart={badWeatherSeasonStart}
+              badWeatherSeasonEnd={badWeatherSeasonEnd}
+            />
+          )}
+        </section>
+      ) : (
+        <section className="panel form-panel">
+          <h2>Zeiten erfassen</h2>
           <p className="muted">
-            Zeiterfassung ist vorübergehend nicht möglich, weil keine Baustellen geladen werden konnten.
+            Nutze oben in der Kopfzeile „Zeit erfassen“ und „Feierabend“. Manuelle Zeiteinträge sind für
+            Mitarbeiter nicht vorgesehen.
           </p>
-        ) : (
-          <TimeEntrySaveForm
-            action={saveTimeEntryAction}
-            sites={sites}
-            submitLabel="Speichern"
-            minDate={minEditableWorkDate(today)}
-            maxDate={today}
-            compact
-            badWeatherSeasonStart={badWeatherSeasonStart}
-            badWeatherSeasonEnd={badWeatherSeasonEnd}
-          />
-        )}
-      </section>
+        </section>
+      )}
 
       <section className="panel" style={{ marginTop: 16 }}>
         <h2>Tages- und Monatsübersicht</h2>
         <p className="muted">
-          Zeiten mit Status „In Prüfung“ können Sie noch ändern; genehmigte Einträge nicht mehr. Eingereichte
-          abgeschlossene Tage können nicht gelöscht werden. Abgelehnte Einträge korrigieren Sie unter „Zu
-          korrigieren“. Offene Tageseinträge ohne Feierabend können innerhalb der letzten drei Tage gelöscht werden.
+          {canApprove
+            ? 'Zeiten mit Status „In Prüfung“ können Sie noch ändern; genehmigte Einträge nicht mehr. Eingereichte abgeschlossene Tage können nicht gelöscht werden.'
+            : 'Deine Zeiten entstehen über die Live-Erfassung in der Kopfzeile. Änderungen und Korrekturen nimmt die Verwaltung vor.'}{' '}
+          Offene Tageseinträge ohne Feierabend können innerhalb der letzten drei Tage gelöscht werden.
         </p>
         <div className="data-table-wrap time-overview-table-wrap">
           <table className="data-table time-overview-table">
@@ -289,6 +309,7 @@ export default async function ZeitenPage() {
                   entry={entry}
                   sites={sites}
                   today={today}
+                  canEditTimes={canApprove}
                   segments={segmentsByEntry.get(entry.id) ?? []}
                   bookings={bookingsByEntry.get(entry.id) ?? []}
                   codeLabels={codeLabels}

@@ -26,7 +26,12 @@ describe('annual-working-hours calculate', () => {
   it('Wochenarbeitszeit aus Normal- und Freitagstag', () => {
     const month = defaultAnnualMonths()[0];
     const normal = netDayMinutes(month.work_start, month.work_end_normal, month);
-    const friday = netDayMinutes(month.work_start, month.work_end_friday, month, 'friday');
+    const friday = netDayMinutes(
+      month.work_start_friday,
+      month.work_end_friday,
+      month,
+      'friday',
+    );
     assert.equal(normal, 8 * 60);
     assert.equal(friday, 6 * 60 + 30);
     assert.equal(weeklyMinutesFromDayMinutes(normal, friday), 38 * 60 + 30);

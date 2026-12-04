@@ -10,6 +10,7 @@ import {
   sortedEntryTeamDisplay,
 } from '@/lib/schedule/entry-member-labels';
 import type { ScheduleEntryView } from '@/lib/schedule/load-plan-data';
+import { formatLeaveDayLabel } from '@/lib/leave/leave-day-label';
 import type { LeaveDay } from '@/lib/schedule/conflicts';
 import { sortScheduleEntriesForDisplay } from '@/lib/schedule/entry-sort';
 import { formatGermanWeekdayDate } from '@/lib/schedule/week';
@@ -465,11 +466,11 @@ function drawDayMetaFooter(
   }
 
   if (dayAbsent.length) {
-    page.drawText('Abwesend (genehmigt):', { x: MARGIN_X, y, size: 9, font: bold });
+    page.drawText('Abwesend:', { x: MARGIN_X, y, size: 9, font: bold });
     y -= 12;
     for (const row of dayAbsent.slice(0, 8)) {
       const name = options.employeeNames?.[row.userId] ?? row.userId.slice(0, 8);
-      page.drawText(`· ${name} (${row.leaveType})`, { x: MARGIN_X + 6, y, size: 8, font });
+      page.drawText(`· ${name} (${formatLeaveDayLabel(row)})`, { x: MARGIN_X + 6, y, size: 8, font });
       y -= 10;
     }
   }

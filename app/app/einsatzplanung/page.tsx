@@ -4,7 +4,7 @@ import { BOOKING_CODES } from '@/lib/payroll/constants';
 import { loadTenantPayrollConfig, type BadWeatherConfig } from '@/lib/payroll/tenant-rules';
 import { loadSchedulePlanData } from '@/lib/schedule/load-plan-data';
 import { mondayOfWeek, todayIsoInBerlin, weekDaysFromMonday } from '@/lib/schedule/week';
-import { createClient } from '@/lib/supabase/server';
+import { createTenantScopedClient } from '@/lib/supabase/server';
 
 type PageProps = {
   searchParams: Promise<{ week?: string; view?: string; day?: string }>;
@@ -29,7 +29,7 @@ export default async function EinsatzplanungPage({ searchParams }: PageProps) {
       ? today
       : weekStart;
 
-  const supabase = await createClient();
+  const supabase = await createTenantScopedClient(ctx.isSuperadminBypass);
   const [plan, payrollConfig] = await Promise.all([
     loadSchedulePlanData(supabase, ctx.tenant!.id, weekStart),
     loadTenantPayrollConfig(supabase, ctx.tenant!.id),

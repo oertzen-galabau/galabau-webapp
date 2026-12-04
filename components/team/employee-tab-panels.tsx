@@ -26,6 +26,7 @@ import type {
   CatalogOrderItem,
   EmployeeInvitation,
   EmployeeNote,
+  EmployeeFixedAbsence,
   LeaveRequest,
   Profile,
   TenantRole,
@@ -46,6 +47,7 @@ import { LEAVE_STATUS_LABELS } from '@/lib/leave/request-editable';
 import { EmployeeYearFilter } from '@/components/team/employee-year-filter';
 import { EmployeeOverviewFeedTabs } from '@/components/team/employee-overview-feed-tabs';
 import { ProfileSecuritySection } from '@/components/profile/profile-security-section';
+import { EmployeeFixedAbsencesForm } from '@/components/team/employee-fixed-absences-form';
 
 type PermCtx = {
   permissions: Set<PermissionKey>;
@@ -74,6 +76,7 @@ type Props = {
   carriedOverSource: 'manual' | 'automatic';
   carryExpiry: { month: number; day: number } | null;
   leaveRequests: LeaveRequest[];
+  fixedAbsences: EmployeeFixedAbsence[];
   /** Jahres-Zeiten für Übersicht */
   yearTimeEntries: TimeEntry[];
   /** Monats-Zeiten für Tab Zeiten */
@@ -432,6 +435,7 @@ function RolleTab({ member, roleName, tenantRoles, ctx, invitation }: Props) {
           mustChangePassword={member.must_change_password ?? false}
           invitation={invitation}
           canManageInvites={can(ctx, 'team.manage_invites')}
+          phone={member.phone}
         />
       </div>
     </section>
@@ -444,6 +448,7 @@ function UrlaubTab({
   year,
   balance,
   leaveRequests,
+  fixedAbsences,
   leaveBreakdown,
   carriedOverSource,
   carryExpiry,
@@ -451,6 +456,7 @@ function UrlaubTab({
 }: Props) {
   const isAdmin = mode === 'admin';
   const canEditEntitlement = isAdmin && can(ctx, 'team.leave_entitlement');
+  const canEditFixedAbsences = isAdmin && can(ctx, 'team.edit_profile');
   const canApprove = isAdmin && can(ctx, 'urlaub.approve');
   const totalGross = leaveBreakdown.entitlementDays + Number(balance?.carried_over_days ?? 0);
 
@@ -533,6 +539,12 @@ function UrlaubTab({
           </div>
         </section>
       )}
+
+      <EmployeeFixedAbsencesForm
+        userId={member.id}
+        rows={fixedAbsences}
+        canEdit={canEditFixedAbsences}
+      />
 
       <section className="panel employee-section">
         <h2>Anträge</h2>

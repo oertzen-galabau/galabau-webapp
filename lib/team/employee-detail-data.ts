@@ -13,6 +13,7 @@ import type {
   CatalogOrderItem,
   ClothingOrder,
   EmployeeNote,
+  EmployeeFixedAbsence,
   LeaveRequest,
   Profile,
   TenantRole,
@@ -44,6 +45,7 @@ export type EmployeeDetailLoadResult = {
   tenantRoles: TenantRole[];
   leaveContext: Awaited<ReturnType<typeof loadLeaveBalanceContext>>;
   leaveRequests: LeaveRequest[];
+  fixedAbsences: EmployeeFixedAbsence[];
   /** Kalenderjahr (Übersicht) */
   yearTimeEntries: TimeEntry[];
   /** Ausgewählter Monat (Tab Zeiten) */
@@ -145,6 +147,7 @@ export async function loadEmployeeDetailData(args: {
     ordersResult,
     notesRawResult,
     workAreasResult,
+    fixedAbsencesResult,
   ] = await Promise.all([
     mode === 'admin'
       ? supabase.from('tenant_roles').select('*').eq('tenant_id', tenantId).order('sort_order')
@@ -212,6 +215,13 @@ export async function loadEmployeeDetailData(args: {
       .select('id, name, is_active')
       .eq('tenant_id', tenantId)
       .order('sort_order'),
+    supabase
+      .from('employee_fixed_absences')
+      .select('*')
+      .eq('tenant_id', tenantId)
+      .eq('user_id', targetUserId)
+      .order('weekday')
+      .order('day_part'),
   ]);
 
   let notes: EmployeeDetailLoadResult['notes'] = [];
@@ -293,5 +303,6 @@ export async function loadEmployeeDetailData(args: {
     pendingLeaveCount,
     invitation,
     workAreas: workAreasResult.data ?? [],
+    fixedAbsences: (fixedAbsencesResult.data ?? []) as EmployeeFixedAbsence[],
   };
 }

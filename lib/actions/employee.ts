@@ -7,10 +7,11 @@ import { canAccess, getActionContext } from '@/lib/auth/session';
 import { parseSegmentsFromForm } from '@/lib/time-tracking/form-parsing';
 import { processTimeEntrySubmission } from '@/lib/time-tracking/submission';
 import { loadTenantTimeTrackingRules } from '@/lib/time-tracking/break-rules';
+import { getAnnualPlannedDayForDate } from '@/lib/time-tracking/annual-day-context';
 import {
   EARLY_START_REASON_MIN_LENGTH,
-  getPlannedDayStartForUser,
   isEndAfterPlannedEndWithTolerance,
+  isEndBeforePlannedEndWithTolerance,
 } from '@/lib/schedule/planned-day-start';
 import {
   DUPLICATE_DAY_ERROR,
@@ -68,6 +69,15 @@ function requirePerm(ctx: Awaited<ReturnType<typeof getActionContext>>, key: Per
   if (!canAccess(ctx, key)) throw new Error('Keine Berechtigung');
 }
 
+const MANUAL_TIME_ENTRY_MESSAGE =
+  'Zeiten können nur über die Live-Zeiterfassung erfasst werden. Korrekturen nimmt die Verwaltung vor.';
+
+function assertManualTimeEntryAllowed(ctx: Awaited<ReturnType<typeof getActionContext>>) {
+  if (!canAccess(ctx, 'zeiten.approve')) {
+    throw new Error(MANUAL_TIME_ENTRY_MESSAGE);
+  }
+}
+
 function revalidateTimePaths() {
   revalidatePath('/app');
   revalidatePath('/app/zeiten');
@@ -105,6 +115,12 @@ export type ClockOutPayload = {
   missingBreakfastReason?: string | null;
   missingLunchReason?: string | null;
   lateEndReason?: string | null;
+  earlyEndReason?: string | null;
+  /** Manuelle Pausenzeiten wenn keine Pause gestempelt wurde (aus Jahresarbeitszeiten vorbefüllt). */
+  manualBreakTimes?: {
+    breakfast?: { start: string; end: string } | null;
+    lunch?: { start: string; end: string } | null;
+  };
   pauseConfirmations?: PauseIntervalConfirmation[];
 };
 
@@ -137,51 +153,94 @@ export async function clockOutWork(_legacyNoBreakReason?: string | null, payload
   }
 
   const rules = await loadTenantTimeTrackingRules(supabase, tenantId);
-  const plan = await getPlannedDayStartForUser(supabase, tenantId, userId, workDate);
-  const plannedEndTime =
-    entry!.planned_end_time ?? plan?.plannedEndTime ?? null;
+  const annual = await getAnnualPlannedDayForDate(supabase, tenantId, workDate);
+  const plannedEndTime = entry!.planned_end_time ?? annual.plannedEndTime;
 
   const endTime = toTimeString(new Date());
 
   let lateEndReason: string | null = null;
-  if (plannedEndTime) {
-    const lateEnd = isEndAfterPlannedEndWithTolerance(
-      endTime,
-      plannedEndTime,
-      rules.early_start_tolerance_minutes,
-    );
-    if (lateEnd) {
-      const reason = payload?.lateEndReason?.trim() ?? '';
-      if (reason.length < EARLY_START_REASON_MIN_LENGTH) {
-        throw new Error(
-          `Geplant bis ${plannedEndTime.slice(0, 5)} — bitte einen Grund für das späte Ende angeben (min. ${EARLY_START_REASON_MIN_LENGTH} Zeichen).`,
-        );
-      }
-      lateEndReason = reason;
+  let earlyEndReason: string | null = null;
+  const lateEnd = isEndAfterPlannedEndWithTolerance(
+    endTime,
+    plannedEndTime,
+    rules.early_start_tolerance_minutes,
+  );
+  if (lateEnd) {
+    const reason = payload?.lateEndReason?.trim() ?? '';
+    if (reason.length < EARLY_START_REASON_MIN_LENGTH) {
+      throw new Error(
+        `Jahresarbeitszeit bis ${plannedEndTime.slice(0, 5)} — bitte einen Grund für Mehrarbeit angeben (min. ${EARLY_START_REASON_MIN_LENGTH} Zeichen).`,
+      );
     }
+    lateEndReason = reason;
+  }
+
+  const earlyEnd = isEndBeforePlannedEndWithTolerance(
+    endTime,
+    plannedEndTime,
+    rules.early_start_tolerance_minutes,
+  );
+  if (earlyEnd) {
+    const reason = payload?.earlyEndReason?.trim() ?? '';
+    if (reason.length < EARLY_START_REASON_MIN_LENGTH) {
+      throw new Error(
+        `Jahresarbeitszeit bis ${plannedEndTime.slice(0, 5)} — bitte einen Grund für den frühen Feierabend angeben (min. ${EARLY_START_REASON_MIN_LENGTH} Zeichen).`,
+      );
+    }
+    earlyEndReason = reason;
   }
 
   const legacyBreaks = legacyBreakFieldsFromIntervals(allIntervals);
+  const manualBreakfast = payload?.manualBreakTimes?.breakfast;
+  const manualLunch = payload?.manualBreakTimes?.lunch;
+  const breakfastStart =
+    manualBreakfast?.start != null
+      ? `${manualBreakfast.start.slice(0, 5)}:00`
+      : legacyBreaks.breakfast_start ?? entry!.breakfast_start;
+  const breakfastEnd =
+    manualBreakfast?.end != null
+      ? `${manualBreakfast.end.slice(0, 5)}:00`
+      : legacyBreaks.breakfast_end ?? entry!.breakfast_end;
+  const lunchStart =
+    manualLunch?.start != null
+      ? `${manualLunch.start.slice(0, 5)}:00`
+      : legacyBreaks.lunch_start ?? entry!.lunch_start;
+  const lunchEnd =
+    manualLunch?.end != null
+      ? `${manualLunch.end.slice(0, 5)}:00`
+      : legacyBreaks.lunch_end ?? entry!.lunch_end;
 
+  const hasManualBreaks = Boolean(
+    payload?.manualBreakTimes?.breakfast || payload?.manualBreakTimes?.lunch,
+  );
   const segmentsFromPayload = payload?.segments ?? [];
   const segments =
     segmentsFromPayload.length > 0
       ? segmentsFromPayload
-      : buildTimelineFromIntervals({
-          intervals: allIntervals,
-          dayEndTime: endTime,
-          defaultSiteId: payload?.primarySiteId ?? entry!.site_id,
-        });
+      : hasManualBreaks
+        ? []
+        : buildTimelineFromIntervals({
+            intervals: allIntervals,
+            dayEndTime: endTime,
+            defaultSiteId: payload?.primarySiteId ?? entry!.site_id,
+          });
+
+  const missingBreakfastReason = payload?.manualBreakTimes?.breakfast
+    ? null
+    : payload?.missingBreakfastReason;
+  const missingLunchReason = payload?.manualBreakTimes?.lunch
+    ? null
+    : payload?.missingLunchReason;
 
   const processed = await processTimeEntrySubmission(supabase, tenantId, {
     start_time: entry!.start_time!,
     end_time: endTime,
-    breakfast_start: legacyBreaks.breakfast_start ?? entry!.breakfast_start,
-    breakfast_end: legacyBreaks.breakfast_end ?? entry!.breakfast_end,
-    lunch_start: legacyBreaks.lunch_start ?? entry!.lunch_start,
-    lunch_end: legacyBreaks.lunch_end ?? entry!.lunch_end,
-    missing_breakfast_reason: payload?.missingBreakfastReason,
-    missing_lunch_reason: payload?.missingLunchReason,
+    breakfast_start: breakfastStart,
+    breakfast_end: breakfastEnd,
+    lunch_start: lunchStart,
+    lunch_end: lunchEnd,
+    missing_breakfast_reason: missingBreakfastReason,
+    missing_lunch_reason: missingLunchReason,
     notes: entry!.notes,
     segments,
   });
@@ -208,6 +267,7 @@ export async function clockOutWork(_legacyNoBreakReason?: string | null, payload
       missing_lunch_reason: processed.missing_lunch_reason,
       planned_end_time: plannedEndTime ?? entry!.planned_end_time,
       late_end_reason: lateEndReason,
+      early_end_reason: earlyEndReason,
       driver_trip: payload?.driverTrip ?? 'none',
       is_driver: isDriverFlagFromTrip(payload?.driverTrip ?? 'none'),
       bad_weather_claimed: badWeatherClaimed,
@@ -388,6 +448,7 @@ export async function officeUpdatePendingTimeEntryAction(
 export async function saveTimeEntry(formData: FormData) {
   const ctx = await getActionContext();
   requirePerm(ctx, 'zeiten.record');
+  assertManualTimeEntryAllowed(ctx);
   const { tenantId, userId } = ctx;
 
   const supabase = await createClient();
@@ -440,6 +501,7 @@ export async function saveTimeEntry(formData: FormData) {
 export async function resubmitTimeEntry(formData: FormData) {
   const ctx = await getActionContext();
   requirePerm(ctx, 'zeiten.record');
+  assertManualTimeEntryAllowed(ctx);
   const { tenantId, userId } = ctx;
 
   const entryId = formData.get('id') as string;
@@ -616,6 +678,7 @@ export async function rejectTimeEntry(formData: FormData) {
 export async function updateTimeEntry(formData: FormData) {
   const ctx = await getActionContext();
   requirePerm(ctx, 'zeiten.record');
+  assertManualTimeEntryAllowed(ctx);
   const { tenantId, userId } = ctx;
 
   const entryId = formData.get('id') as string;

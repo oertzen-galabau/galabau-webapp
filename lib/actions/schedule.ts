@@ -22,6 +22,12 @@ import {
   memberUserIds,
   type ScheduleMemberFlags,
 } from '@/lib/schedule/member-flags';
+import { loadAnnualWorkingHoursMonths } from '@/lib/annual-working-hours/load';
+import { DEFAULT_MONTH_WORKING_HOURS } from '@/lib/annual-working-hours/defaults';
+import {
+  plannedWorkTimesForDay,
+  plannedWorkTimesForDayFromYear,
+} from '@/lib/annual-working-hours/planned-pauses';
 import { addDays, mondayOfWeek } from '@/lib/schedule/week';
 import { todayWorkDate } from '@/lib/time-tracking/work-day';
 import { createClient } from '@/lib/supabase/server';
@@ -150,6 +156,24 @@ function readTime(value: FormDataEntryValue | null, fallback: string): string {
   return raw.length === 5 ? `${raw}:00` : raw;
 }
 
+async function defaultWorkTimesForPlanDate(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  tenantId: string,
+  planDate: string,
+): Promise<{ start: string; end: string }> {
+  const year = Number(planDate.slice(0, 4));
+  const months = Number.isFinite(year)
+    ? await loadAnnualWorkingHoursMonths(supabase, tenantId, year)
+    : null;
+  const times =
+    (months ? plannedWorkTimesForDayFromYear(planDate, months) : null) ??
+    plannedWorkTimesForDay(planDate, DEFAULT_MONTH_WORKING_HOURS);
+  return {
+    start: `${times.start}:00`,
+    end: `${times.end}:00`,
+  };
+}
+
 async function insertEntryFromForm(
   supabase: Awaited<ReturnType<typeof createClient>>,
   ctx: Awaited<ReturnType<typeof getActionContext>>,
@@ -167,7 +191,14 @@ async function insertEntryFromForm(
   }
   const scheduleUserIds = [...new Set([...memberUserIds(memberFlags), ...(foremanId ? [foremanId] : [])])];
   if (scheduleUserIds.length) await assertUsersInTenant(supabase, ctx.tenantId, scheduleUserIds);
-  await assertNewScheduleMembersAllowed(supabase, ctx.tenantId, scheduleUserIds, [planDate]);
+
+  const workDefaults = await defaultWorkTimesForPlanDate(supabase, ctx.tenantId, planDate);
+  const entryStart = readTime(formData.get('start_time'), workDefaults.start);
+  const entryEnd = readTime(formData.get('end_time'), workDefaults.end);
+  await assertNewScheduleMembersAllowed(supabase, ctx.tenantId, scheduleUserIds, [planDate], {
+    start: entryStart,
+    end: entryEnd,
+  });
 
   await unpublishDayIfNeeded(supabase, ctx.tenantId, planDate);
 
@@ -189,8 +220,8 @@ async function insertEntryFromForm(
       site_id: siteId,
       start_date: planDate,
       end_date: planDate,
-      start_time: readTime(formData.get('start_time'), '07:00:00'),
-      end_time: readTime(formData.get('end_time'), '16:00:00'),
+      start_time: entryStart,
+      end_time: entryEnd,
       foreman_user_id: foremanId,
       external_workers_text: (formData.get('external_workers_text') as string)?.trim() || null,
       notes: (formData.get('notes') as string)?.trim() || null,
@@ -271,6 +302,10 @@ export async function updateScheduleEntry(formData: FormData) {
   }
   const scheduleUserIds = [...new Set([...memberUserIds(memberFlags), ...(foremanId ? [foremanId] : [])])];
   if (scheduleUserIds.length) await assertUsersInTenant(supabase, ctx.tenantId, scheduleUserIds);
+
+  const workDefaults = await defaultWorkTimesForPlanDate(supabase, ctx.tenantId, planDate);
+  const entryStart = readTime(formData.get('start_time'), workDefaults.start);
+  const entryEnd = readTime(formData.get('end_time'), workDefaults.end);
   await assertScheduleMemberUpdatesAllowed(
     supabase,
     ctx.tenantId,
@@ -279,6 +314,7 @@ export async function updateScheduleEntry(formData: FormData) {
     previousMemberIds,
     existing.foreman_user_id,
     [planDate],
+    { start: entryStart, end: entryEnd },
   );
 
   await unpublishDayIfNeeded(supabase, ctx.tenantId, planDate);
@@ -292,8 +328,8 @@ export async function updateScheduleEntry(formData: FormData) {
       site_id: siteId,
       start_date: planDate,
       end_date: planDate,
-      start_time: readTime(formData.get('start_time'), '07:00:00'),
-      end_time: readTime(formData.get('end_time'), '16:00:00'),
+      start_time: entryStart,
+      end_time: entryEnd,
       foreman_user_id: foremanId,
       external_workers_text: (formData.get('external_workers_text') as string)?.trim() || null,
       notes: (formData.get('notes') as string)?.trim() || null,
@@ -338,6 +374,50 @@ export async function moveScheduleEntry(formData: FormData) {
     .from('schedule_entries')
     .update({ start_date: targetDay, end_date: targetDay, updated_at: new Date().toISOString() })
     .eq('id', entryId);
+  if (error) throw new Error(error.message);
+
+  revalidatePath(SCHEDULE_PATH);
+}
+
+/** Verschiebt Start/Ende eines Einsatzes (Dauer bleibt; Tages-Timeline Drag). */
+export async function rescheduleScheduleEntryTimes(formData: FormData) {
+  const ctx = await getActionContext();
+  requirePerm(ctx, 'schedule.manage');
+  const supabase = await createClient();
+
+  const entryId = String(formData.get('entry_id') ?? '');
+  const startTimeRaw = String(formData.get('start_time') ?? '').trim();
+  const endTimeRaw = String(formData.get('end_time') ?? '').trim();
+  if (!entryId || !startTimeRaw || !endTimeRaw) throw new Error('Ungültige Anfrage');
+
+  const start_time = readTime(startTimeRaw, startTimeRaw);
+  const end_time = readTime(endTimeRaw, endTimeRaw);
+  const startMin =
+    Number(start_time.slice(0, 2)) * 60 + Number(start_time.slice(3, 5));
+  const endMin = Number(end_time.slice(0, 2)) * 60 + Number(end_time.slice(3, 5));
+  if (!Number.isFinite(startMin) || !Number.isFinite(endMin) || endMin <= startMin) {
+    throw new Error('Ungültige Einsatzzeiten');
+  }
+
+  const { data: entry } = await supabase
+    .from('schedule_entries')
+    .select('start_date')
+    .eq('id', entryId)
+    .eq('tenant_id', ctx.tenantId)
+    .single();
+  if (!entry) throw new Error('Einsatz nicht gefunden');
+
+  await unpublishDayIfNeeded(supabase, ctx.tenantId, entry.start_date);
+
+  const { error } = await supabase
+    .from('schedule_entries')
+    .update({
+      start_time,
+      end_time,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', entryId)
+    .eq('tenant_id', ctx.tenantId);
   if (error) throw new Error(error.message);
 
   revalidatePath(SCHEDULE_PATH);
@@ -414,14 +494,17 @@ export async function addMemberToScheduleEntry(formData: FormData) {
 
   const { data: entry } = await supabase
     .from('schedule_entries')
-    .select('start_date')
+    .select('start_date, start_time, end_time')
     .eq('id', entryId)
     .eq('tenant_id', ctx.tenantId)
     .single();
   if (!entry) throw new Error('Einsatz nicht gefunden');
 
   await assertUsersInTenant(supabase, ctx.tenantId, [userId]);
-  await assertNewScheduleMembersAllowed(supabase, ctx.tenantId, [userId], [entry.start_date]);
+  await assertNewScheduleMembersAllowed(supabase, ctx.tenantId, [userId], [entry.start_date], {
+    start: entry.start_time,
+    end: entry.end_time,
+  });
   await unpublishDayIfNeeded(supabase, ctx.tenantId, entry.start_date);
 
   const { error } = await supabase.from('schedule_entry_members').insert({
@@ -572,9 +655,13 @@ export async function copyScheduleDay(formData: FormData) {
   requirePerm(ctx, 'schedule.manage');
   const supabase = await createClient();
 
-  const targetDay = String(formData.get('target_day') ?? '');
+  const targetDay = String(formData.get('target_day') ?? '').trim();
+  const sourceDay = String(formData.get('source_day') ?? '').trim();
   if (!targetDay) throw new Error('Zieltag fehlt');
-  const sourceDay = String(formData.get('source_day') ?? addDays(targetDay, -1));
+  if (!sourceDay) throw new Error('Quelltag fehlt');
+  if (sourceDay === targetDay) {
+    throw new Error('Quell- und Zieltag müssen unterschiedlich sein');
+  }
 
   const { data: sourceEntries } = await supabase
     .from('schedule_entries')

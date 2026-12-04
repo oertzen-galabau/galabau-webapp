@@ -25,13 +25,13 @@ const COPY: Record<
   early_start: {
     title: 'Früher Start',
     intro: (schedule) =>
-      `Geplant ab ${schedule.plannedStartTime}${schedule.plannedSiteName ? ` · ${schedule.plannedSiteName}` : ''}. Warum startest du früher?`,
+      `Laut Jahresarbeitszeit ab ${schedule.plannedStartTime}${schedule.plannedSiteName ? ` · Einsatz ${schedule.plannedSiteName}` : ''}. Warum startest du früher?`,
     label: 'Grund (Pflicht)',
   },
   late_start: {
     title: 'Später Start',
     intro: (schedule) =>
-      `Geplant bis ${schedule.plannedEndTime}${schedule.plannedSiteName ? ` · ${schedule.plannedSiteName}` : ''}. Warum startest du nach Planende?`,
+      `Laut Jahresarbeitszeit bis ${schedule.plannedEndTime}${schedule.plannedSiteName ? ` · Einsatz ${schedule.plannedSiteName}` : ''}. Warum startest du nach Soll-Ende?`,
     label: 'Grund (Pflicht)',
   },
 };

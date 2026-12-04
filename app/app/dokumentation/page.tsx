@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { createClient } from '@/lib/supabase/server';
+import { createClient, createTenantScopedClient } from '@/lib/supabase/server';
 import { requireTenantMember } from '@/lib/auth/session';
 import { saveDeliveryNote } from '@/lib/actions/admin';
 import { canAccess } from '@/lib/auth/session';
@@ -33,6 +33,7 @@ export default async function DokumentationPage({ searchParams }: PageProps) {
   const hasDocNav = canAccess(ctx, 'nav.dokumentation');
   const hasDocManage = canAccess(ctx, 'documentation.manage');
   const supabase = await createClient();
+  const dataSupabase = await createTenantScopedClient(ctx.isSuperadminBypass);
   const workDate = todayWorkDate();
   const foremanDutyToday =
     !hasDocNav || !hasDocManage
@@ -76,7 +77,7 @@ export default async function DokumentationPage({ searchParams }: PageProps) {
       'id, name, client_name, address, street, zip_code, city, latitude, longitude',
     ),
     supabase.from('profiles').select('id, first_name, last_name, job_title').eq('tenant_id', ctx.tenant!.id).eq('is_active', true).order('last_name'),
-    supabase
+    dataSupabase
       .from('tenant_business_partners')
       .select('id, name, contact_person, kind')
       .eq('tenant_id', ctx.tenant!.id)

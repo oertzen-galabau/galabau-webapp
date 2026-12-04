@@ -24,6 +24,73 @@ export function timeToMinutes(t: string): number {
   return h * 60 + (Number.isFinite(m) ? m : 0);
 }
 
+export function minutesToTime(totalMinutes: number): string {
+  const clamped = Math.max(0, Math.min(24 * 60 - 1, Math.round(totalMinutes)));
+  const h = Math.floor(clamped / 60);
+  const m = clamped % 60;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
+/** Raster für vertikales Verschieben auf der Tages-Timeline. */
+export const DAY_TIMELINE_SNAP_MINUTES = 15;
+
+export function snapMinutes(totalMinutes: number, step = DAY_TIMELINE_SNAP_MINUTES): number {
+  return Math.round(totalMinutes / step) * step;
+}
+
+/**
+ * Verschiebt Start/Ende um `deltaYPx` (positiv = später), Dauer bleibt.
+ * Snap auf 15‑Minuten; hält das Fenster in 06:00–20:00.
+ * `null` wenn keine Änderung (unter Snap-Schwelle).
+ */
+export function shiftPlanTimesByDeltaPx(
+  startTime: string,
+  endTime: string,
+  deltaYPx: number,
+  options?: {
+    pxPerHour?: number;
+    snapMinutes?: number;
+    rangeStartMin?: number;
+    rangeEndMin?: number;
+  },
+): { start: string; end: string } | null {
+  const pxPerHour = options?.pxPerHour ?? DAY_TIMELINE_PX_PER_HOUR;
+  const step = options?.snapMinutes ?? DAY_TIMELINE_SNAP_MINUTES;
+  const rangeStart = options?.rangeStartMin ?? DAY_TIMELINE_START_MIN;
+  const rangeEnd = options?.rangeEndMin ?? DAY_TIMELINE_END_MIN;
+
+  const deltaMin = snapMinutes((deltaYPx / pxPerHour) * 60, step);
+  if (deltaMin === 0) return null;
+
+  let start = timeToMinutes(startTime);
+  let end = timeToMinutes(endTime);
+  if (end <= start) end = start + step;
+  const duration = end - start;
+
+  start += deltaMin;
+  end = start + duration;
+
+  if (start < rangeStart) {
+    start = rangeStart;
+    end = start + duration;
+  }
+  if (end > rangeEnd) {
+    end = rangeEnd;
+    start = end - duration;
+  }
+  if (start < rangeStart) {
+    start = rangeStart;
+    end = rangeEnd;
+  }
+
+  const nextStart = minutesToTime(start);
+  const nextEnd = minutesToTime(end);
+  if (nextStart === startTime.slice(0, 5) && nextEnd === endTime.slice(0, 5)) {
+    return null;
+  }
+  return { start: nextStart, end: nextEnd };
+}
+
 export function formatTimelineHourLabel(hour: number): string {
   return `${String(hour).padStart(2, '0')}:00`;
 }

@@ -1,4 +1,4 @@
-import { createClient } from '@/lib/supabase/server';
+import { createTenantScopedClient } from '@/lib/supabase/server';
 import { canAccess, type SessionContext } from '@/lib/auth/session';
 import { PartnerTabs } from '@/components/partners/partner-tabs';
 import { TenantContactPersonCreateForm } from '@/components/contacts/tenant-contact-person-create-form';
@@ -15,7 +15,7 @@ export async function TenantContactPersonsPanel({ ctx }: Props) {
   }
 
   const canManage = canAccess(ctx, 'partners.manage');
-  const supabase = await createClient();
+  const supabase = await createTenantScopedClient(ctx.isSuperadminBypass);
   const { data: rows } = await supabase
     .from('tenant_contact_persons')
     .select('*')

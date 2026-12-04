@@ -161,6 +161,7 @@ export function FeedbackKanbanBoard({
 
   return (
     <DndContext
+      id="feedback-kanban"
       sensors={sensors}
       collisionDetection={collision}
       onDragStart={handleDragStart}

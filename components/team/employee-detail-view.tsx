@@ -51,6 +51,7 @@ export function EmployeeDetailView({ data, ctx, activeTab, month, selectedYear }
         carriedOverSource={data.leaveContext.carriedOverSource}
         carryExpiry={data.leaveContext.carryExpiry}
         leaveRequests={data.leaveRequests}
+        fixedAbsences={data.fixedAbsences}
         yearTimeEntries={data.yearTimeEntries}
         zeitenMonthEntries={data.monthTimeEntries}
         assignments={data.assignments}

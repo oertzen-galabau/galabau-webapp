@@ -1158,9 +1158,6 @@ export async function regenerateEmployeeInvite(
     if (profileError || !profile) return { ok: false, error: 'Mitarbeiter nicht gefunden.' };
     if (profile.tenant_id !== tenantId) return { ok: false, error: 'Keine Berechtigung.' };
     if (!profile.email) return { ok: false, error: 'E-Mail-Adresse fehlt.' };
-    if (!profile.must_change_password) {
-      return { ok: false, error: 'Dieses Konto ist bereits aktiviert. Einladungen können nur vor dem Erstlogin erneuert werden.' };
-    }
 
     const result = await provisionEmployeeInvitation(admin, {
       tenantId,
@@ -1211,7 +1208,8 @@ export async function resendEmployeeInvitationEmail(
     if (!profile.must_change_password) {
       return {
         ok: false,
-        error: 'Dieses Konto ist bereits aktiviert. Eine erneute Einladungs-E-Mail ist nicht nötig.',
+        error:
+          'Keine ausstehende Einladung. Erzeugen Sie zuerst „Neue Zugangsdaten“, um eine Einladung per E-Mail zu versenden.',
       };
     }
 

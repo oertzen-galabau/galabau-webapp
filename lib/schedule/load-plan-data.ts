@@ -1,11 +1,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
-  expandLeaveRequests,
   findEquipmentConflicts,
   findTimeConflicts,
+  type LeaveDay,
   type ScheduleEquipmentSlot,
   type ScheduleSlot,
 } from '@/lib/schedule/conflicts';
+import { loadMergedLeaveDaysForRange } from '@/lib/schedule/load-leave-days';
 import { equipmentScheduleLabel } from '@/lib/equipment/labels';
 import { sortEquipmentByType } from '@/lib/equipment/type-display';
 import { leaderCodeForProfile } from '@/lib/schedule/leader-code';
@@ -13,14 +14,16 @@ import { isWeekFullyPublished } from '@/lib/schedule/day-publication';
 import { loadAnnualWorkingHoursMonths } from '@/lib/annual-working-hours/load';
 import {
   plannedPausesByDays,
+  plannedWorkTimesByDays,
   type PlannedPause,
+  type PlannedWorkTimes,
 } from '@/lib/annual-working-hours/planned-pauses';
 import { sortEquipmentCatalogByType } from '@/lib/schedule/sort-equipment-catalog';
 import { addDays, mondayOfWeek, weekDaysFromMonday } from '@/lib/schedule/week';
 import { todayWorkDate } from '@/lib/time-tracking/work-day';
 import type { Profile, ScheduleEntry, Site, TenantWorkArea } from '@/lib/types/database';
 
-export type { PlannedPause };
+export type { PlannedPause, PlannedWorkTimes };
 
 export type ScheduleMemberRow = {
   user_id: string;
@@ -68,14 +71,19 @@ export type SchedulePlanData = {
   employees: Pick<Profile, 'id' | 'first_name' | 'last_name' | 'leader_code' | 'is_active' | 'work_area_id'>[];
   workAreas: Pick<TenantWorkArea, 'id' | 'name' | 'sort_order' | 'is_active' | 'schedule_assignable'>[];
   foremen: Pick<Profile, 'id' | 'first_name' | 'last_name' | 'leader_code'>[];
-  subcontractors: { id: string; name: string; contact_person: string | null }[];
+  subcontractors: {
+    id: string;
+    name: string;
+    contact_person: string | null;
+    contacts: { id: string; name: string }[];
+  }[];
   equipment: {
     id: string;
     name: string;
     license_plate: string | null;
     inventory_number: string | null;
   }[];
-  leaveDays: ReturnType<typeof expandLeaveRequests>;
+  leaveDays: LeaveDay[];
   timeConflicts: ReturnType<typeof findTimeConflicts>;
   equipmentConflicts: ReturnType<typeof findEquipmentConflicts>;
   scheduleConflicts: ReturnType<typeof findTimeConflicts>;
@@ -83,6 +91,8 @@ export type SchedulePlanData = {
   siteManagerLeaderBySiteId: Record<string, string>;
   /** Mandanten-Pausen aus Jahresarbeitszeiten pro Tag der angezeigten Woche */
   plannedPausesByDay: Record<string, PlannedPause[]>;
+  /** Arbeitsbeginn/-ende aus Jahresarbeitszeiten (Defaults für neue Einsätze) */
+  plannedWorkTimesByDay: Record<string, PlannedWorkTimes>;
 };
 
 function normalizeTime(t: string): string {
@@ -109,6 +119,7 @@ export async function loadSchedulePlanData(
     }),
   );
   const plannedPausesByDay = plannedPausesByDays(weekDays, monthsByYear);
+  const plannedWorkTimesByDay = plannedWorkTimesByDays(weekDays, monthsByYear);
 
   const [
     { data: entriesRaw, error: entriesError },
@@ -116,8 +127,9 @@ export async function loadSchedulePlanData(
     { data: sites },
     { data: employees },
     { data: foremenRoles },
-    { data: leaveRows },
+    leaveDays,
     { data: subcontractorsRaw },
+    { data: partnerContactsRaw },
     { data: equipmentCatalog },
     { data: workAreasRaw },
   ] = await Promise.all([
@@ -162,18 +174,18 @@ export async function loadSchedulePlanData(
       .eq('is_active', true)
       .order('last_name'),
     supabase.from('tenant_roles').select('id').eq('tenant_id', tenantId).eq('slug', 'vorarbeiter').maybeSingle(),
-    supabase
-      .from('leave_requests')
-      .select('user_id, start_date, end_date, leave_type, status')
-      .eq('tenant_id', tenantId)
-      .eq('status', 'approved')
-      .lte('start_date', weekEnd)
-      .gte('end_date', weekStart),
+    loadMergedLeaveDaysForRange(supabase, tenantId, weekStart, weekEnd),
     supabase
       .from('tenant_business_partners')
       .select('id, name, contact_person')
       .eq('tenant_id', tenantId)
       .eq('kind', 'subcontractor')
+      .eq('is_active', true)
+      .order('name'),
+    supabase
+      .from('tenant_business_partner_contacts')
+      .select('id, partner_id, name')
+      .eq('tenant_id', tenantId)
       .eq('is_active', true)
       .order('name'),
     supabase
@@ -360,7 +372,7 @@ export async function loadSchedulePlanData(
     };
   });
 
-  const leaveDays = expandLeaveRequests(leaveRows ?? []);
+  const leaveDaysMerged: LeaveDay[] = leaveDays ?? [];
 
   const slots: ScheduleSlot[] = [];
   const equipmentSlots: ScheduleEquipmentSlot[] = [];
@@ -425,14 +437,22 @@ export async function loadSchedulePlanData(
     employees: employees ?? [],
     workAreas: workAreasRaw ?? [],
     foremen,
-    subcontractors: subcontractorsRaw ?? [],
+    subcontractors: (subcontractorsRaw ?? []).map((partner) => ({
+      id: partner.id,
+      name: partner.name,
+      contact_person: partner.contact_person,
+      contacts: (partnerContactsRaw ?? [])
+        .filter((c) => c.partner_id === partner.id)
+        .map((c) => ({ id: c.id, name: c.name })),
+    })),
     equipment: sortEquipmentCatalogByType(equipmentCatalog ?? []),
-    leaveDays,
+    leaveDays: leaveDaysMerged,
     timeConflicts,
     equipmentConflicts,
     scheduleConflicts: [...timeConflicts, ...equipmentConflicts],
     siteManagerLeaderBySiteId,
     plannedPausesByDay,
+    plannedWorkTimesByDay,
   };
 }
 

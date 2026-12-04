@@ -111,5 +111,16 @@ export function isEndAfterPlannedEndWithTolerance(
   return actual > plannedEnd + Math.max(0, toleranceMinutes);
 }
 
+/** Clock-out before planned end minus tolerance. */
+export function isEndBeforePlannedEndWithTolerance(
+  actualTime: string,
+  plannedEndTime: string,
+  toleranceMinutes: number,
+): boolean {
+  const actual = timeToMinutes(actualTime);
+  const plannedEnd = timeToMinutes(plannedEndTime);
+  return actual < plannedEnd - Math.max(0, toleranceMinutes);
+}
+
 export const EARLY_START_REASON_MIN_LENGTH = 10;
 export const OUTSIDE_PLAN_REASON_MIN_LENGTH = EARLY_START_REASON_MIN_LENGTH;

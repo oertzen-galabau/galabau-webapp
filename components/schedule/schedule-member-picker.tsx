@@ -15,6 +15,7 @@ type Props = {
   workAreas: ScheduleWorkAreaPick[];
   planDates: string[];
   leaveDays: LeaveDay[];
+  planTime?: { start: string; end: string };
   initialSelectedIds: string[];
   initialBadWeatherIds?: string[];
   initialForemanId: string | null;
@@ -27,6 +28,7 @@ export function ScheduleMemberPicker({
   workAreas,
   planDates,
   leaveDays,
+  planTime,
   initialSelectedIds,
   initialBadWeatherIds = [],
   initialForemanId,
@@ -50,8 +52,9 @@ export function ScheduleMemberPicker({
         showNonAssignable: false,
         planDates,
         leaveDays,
+        planTime,
       }),
-    [employees, workAreas, planDates, leaveDays],
+    [employees, workAreas, planDates, leaveDays, planTime],
   );
 
   const employeeGroups = useMemo(

@@ -68,7 +68,7 @@ export function PartnerRow({ partner, locations, contacts, canManage }: Props) {
                 title={editing ? 'Schließen' : 'Bearbeiten'}
                 onClick={() => setEditing((v) => !v)}
               >
-                {editing ? 'Schließen' : <EditToggleLabel announceForScreenReader={false} />}
+                <EditToggleLabel open={editing} announceForScreenReader={false} />
               </button>
               <form action={setPartnerActive}>
                 <input type="hidden" name="id" value={partner.id} />

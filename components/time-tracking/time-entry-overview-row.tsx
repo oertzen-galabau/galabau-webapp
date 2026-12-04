@@ -56,6 +56,8 @@ type Props = {
   bookings?: PayrollBooking[];
   codeLabels?: Record<string, string>;
   tenantConfig: SerializableTenantPayrollConfig;
+  /** Manuelle Zeit-Bearbeitung nur für Verwaltung mit Freigabe-Recht */
+  canEditTimes?: boolean;
 };
 
 export function TimeEntryOverviewRow({
@@ -66,6 +68,7 @@ export function TimeEntryOverviewRow({
   bookings = [],
   codeLabels = {},
   tenantConfig,
+  canEditTimes = false,
 }: Props) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
@@ -102,7 +105,7 @@ export function TimeEntryOverviewRow({
   });
   const displayBookings = bookings.length > 0 ? bookings : preview.lines;
 
-  const editable = isTimeEntryEditable(entry);
+  const editable = canEditTimes && isTimeEntryEditable(entry);
   const deletable = isTimeEntryDeletable(entry, today);
   const isRejected = entry.approval_status === 'rejected';
   const badgeClass = timeEntryStatusBadgeClass(entry.approval_status, !!entry.end_time);

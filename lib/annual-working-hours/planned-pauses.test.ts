@@ -6,6 +6,7 @@ import {
   formatPlannedPausesShort,
   plannedPausesForDay,
   plannedPausesForDayFromYear,
+  plannedWorkTimesForDay,
 } from '@/lib/annual-working-hours/planned-pauses';
 
 describe('plannedPausesForDay', () => {
@@ -18,6 +19,26 @@ describe('plannedPausesForDay', () => {
     assert.equal(pauses[1]!.kind, 'lunch');
     assert.equal(pauses[1]!.start, '12:00');
     assert.equal(pauses[1]!.end, '12:30');
+  });
+
+  it('Freitag: Frühstück-Fallback + Mittag aus Mo–Do', () => {
+    const pauses = plannedPausesForDay('2026-11-27', DEFAULT_MONTH_WORKING_HOURS);
+    assert.equal(pauses.length, 2);
+    assert.equal(pauses[0]!.kind, 'breakfast');
+    assert.equal(pauses[0]!.start, '09:00');
+    assert.equal(pauses[0]!.end, '09:15');
+    assert.equal(pauses[1]!.kind, 'lunch');
+    assert.equal(pauses[1]!.start, '12:00');
+    assert.equal(pauses[1]!.end, '12:30');
+    const withBreakfast = {
+      ...DEFAULT_MONTH_WORKING_HOURS,
+      breakfast_start_friday: '08:45',
+      breakfast_end_friday: '09:00',
+    };
+    const fr = plannedPausesForDay('2026-11-27', withBreakfast);
+    assert.equal(fr[0]!.start, '08:45');
+    assert.equal(fr[0]!.end, '09:00');
+    assert.ok(fr.some((p) => p.kind === 'lunch'));
   });
 
   it('ignoriert leere lunch2 (00:00–00:00)', () => {
@@ -59,5 +80,21 @@ describe('formatPlannedPauses', () => {
       formatPlannedPausesForPdf(pauses),
       'Frühstück 09:00–09:15, Mittag 12:00–12:30',
     );
+  });
+});
+
+describe('plannedWorkTimesForDay', () => {
+  it('Mo–Do: work_start / work_end_normal', () => {
+    // 2026-11-24 = Dienstag
+    const times = plannedWorkTimesForDay('2026-11-24', DEFAULT_MONTH_WORKING_HOURS);
+    assert.equal(times.start, '08:00');
+    assert.equal(times.end, '16:30');
+  });
+
+  it('Freitag: work_start_friday / work_end_friday', () => {
+    // 2026-11-27 = Freitag
+    const times = plannedWorkTimesForDay('2026-11-27', DEFAULT_MONTH_WORKING_HOURS);
+    assert.equal(times.start, '08:00');
+    assert.equal(times.end, '14:30');
   });
 });

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   isEndAfterPlannedEndWithTolerance,
+  isEndBeforePlannedEndWithTolerance,
   isStartAfterPlannedEnd,
   isStartBeforePlannedWithTolerance,
 } from './planned-day-start';
@@ -27,5 +28,12 @@ describe('isEndAfterPlannedEndWithTolerance', () => {
     assert.equal(isEndAfterPlannedEndWithTolerance('16:05:00', '16:00:00', 5), false);
     assert.equal(isEndAfterPlannedEndWithTolerance('16:06:00', '16:00:00', 5), true);
     assert.equal(isEndAfterPlannedEndWithTolerance('15:50:00', '16:00:00', 5), false);
+  });
+});
+
+describe('isEndBeforePlannedEndWithTolerance', () => {
+  it('detects clock-out before Soll minus tolerance', () => {
+    assert.equal(isEndBeforePlannedEndWithTolerance('15:54:00', '16:00:00', 5), true);
+    assert.equal(isEndBeforePlannedEndWithTolerance('15:55:00', '16:00:00', 5), false);
   });
 });

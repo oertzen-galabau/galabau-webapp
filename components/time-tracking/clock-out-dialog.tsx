@@ -25,8 +25,18 @@ import {
   pausesNeedingConfirmation,
 } from '@/components/time-tracking/clock-out-interval-confirm';
 import { getClockOutContext } from '@/lib/actions/payroll';
-import { needsLateEndReasonNow } from '@/lib/time-tracking/today-schedule-context';
+import {
+  needsEarlyEndReasonNow,
+  needsLateEndReasonNow,
+} from '@/lib/time-tracking/today-schedule-context';
 import { EARLY_START_REASON_MIN_LENGTH } from '@/lib/schedule/planned-day-start';
+import {
+  defaultManualBreakFromPlanned,
+  needsManualBreakfastEntry,
+  needsManualLunchEntry,
+  validateManualBreakSlot,
+  type ManualBreakSlot,
+} from '@/lib/time-tracking/annual-break-missing';
 
 export type ClockOutContext = Awaited<ReturnType<typeof getClockOutContext>>;
 
@@ -122,6 +132,14 @@ function ClockOutDialogSession({
   const [missingBreakfastReason, setMissingBreakfastReason] = useState('');
   const [missingLunchReason, setMissingLunchReason] = useState('');
   const [lateEndReason, setLateEndReason] = useState('');
+  const [earlyEndReason, setEarlyEndReason] = useState('');
+  const plannedPauses = context.plannedPauses ?? [];
+  const [manualBreakfast, setManualBreakfast] = useState<ManualBreakSlot | null>(() =>
+    defaultManualBreakFromPlanned(plannedPauses, 'breakfast'),
+  );
+  const [manualLunch, setManualLunch] = useState<ManualBreakSlot | null>(() =>
+    defaultManualBreakFromPlanned(plannedPauses, 'lunch'),
+  );
   const [primarySiteId, setPrimarySiteId] = useState(initialSiteId);
   const [intervals] = useState(context.intervals ?? []);
 
@@ -160,9 +178,24 @@ function ClockOutDialogSession({
     plannedStartTime: context.plannedStartTime,
     plannedEndTime: context.plannedEndTime,
     plannedSiteName: null,
+    plannedPauses,
     earlyStartToleranceMinutes: context.timeRules.early_start_tolerance_minutes,
   };
   const lateEndReasonRequired = needsLateEndReasonNow(scheduleContext, dayEnd);
+  const earlyEndReasonRequired = needsEarlyEndReasonNow(scheduleContext, dayEnd);
+
+  const manualBreakfastRequired = needsManualBreakfastEntry(
+    plannedPauses,
+    intervals,
+    {
+      start: todayEntry.breakfast_start,
+      end: todayEntry.breakfast_end,
+    },
+  );
+  const manualLunchRequired = needsManualLunchEntry(plannedPauses, intervals, {
+    start: todayEntry.lunch_start,
+    end: todayEntry.lunch_end,
+  });
 
   const breakCompliance = evaluateBreakCompliance({
     rules: context.timeRules,
@@ -207,14 +240,23 @@ function ClockOutDialogSession({
       }
     }
     if (step === 'extras') {
-      if (breakCompliance.missingBreakfastReasonRequired && !missingBreakfastReason.trim()) {
+      if (manualBreakfastRequired) {
+        const slotError = validateManualBreakSlot(manualBreakfast, 'die Frühstückspause');
+        if (slotError) return slotError;
+      } else if (breakCompliance.missingBreakfastReasonRequired && !missingBreakfastReason.trim()) {
         return 'Bitte einen Grund für die fehlende Frühstückspause angeben.';
       }
-      if (breakCompliance.missingLunchReasonRequired && !missingLunchReason.trim()) {
+      if (manualLunchRequired) {
+        const slotError = validateManualBreakSlot(manualLunch, 'die Mittagspause');
+        if (slotError) return slotError;
+      } else if (breakCompliance.missingLunchReasonRequired && !missingLunchReason.trim()) {
         return 'Bitte einen Grund für die fehlende Mittagspause angeben.';
       }
       if (lateEndReasonRequired && lateEndReason.trim().length < EARLY_START_REASON_MIN_LENGTH) {
-        return `Bitte einen Grund für das späte Ende angeben (min. ${EARLY_START_REASON_MIN_LENGTH} Zeichen).`;
+        return `Bitte einen Grund für Mehrarbeit angeben (min. ${EARLY_START_REASON_MIN_LENGTH} Zeichen).`;
+      }
+      if (earlyEndReasonRequired && earlyEndReason.trim().length < EARLY_START_REASON_MIN_LENGTH) {
+        return `Bitte einen Grund für den frühen Feierabend angeben (min. ${EARLY_START_REASON_MIN_LENGTH} Zeichen).`;
       }
     }
     return null;
@@ -269,9 +311,14 @@ function ClockOutDialogSession({
       badWeatherClaimed: context.isBadWeatherSeason ? badWeatherClaimed : false,
       segments: [],
       primarySiteId: primarySiteId || null,
-      missingBreakfastReason: missingBreakfastReason.trim() || null,
-      missingLunchReason: missingLunchReason.trim() || null,
+      missingBreakfastReason: manualBreakfastRequired ? null : missingBreakfastReason.trim() || null,
+      missingLunchReason: manualLunchRequired ? null : missingLunchReason.trim() || null,
       lateEndReason: lateEndReasonRequired ? lateEndReason.trim() || null : null,
+      earlyEndReason: earlyEndReasonRequired ? earlyEndReason.trim() || null : null,
+      manualBreakTimes: {
+        breakfast: manualBreakfastRequired ? manualBreakfast : null,
+        lunch: manualLunchRequired ? manualLunch : null,
+      },
       pauseConfirmations,
     };
 
@@ -314,7 +361,9 @@ function ClockOutDialogSession({
                   disabled={
                     pending ||
                     (lateEndReasonRequired &&
-                      lateEndReason.trim().length < EARLY_START_REASON_MIN_LENGTH)
+                      lateEndReason.trim().length < EARLY_START_REASON_MIN_LENGTH) ||
+                    (earlyEndReasonRequired &&
+                      earlyEndReason.trim().length < EARLY_START_REASON_MIN_LENGTH)
                   }
                   onClick={submitClockOut}
                 >
@@ -383,7 +432,35 @@ function ClockOutDialogSession({
                 </label>
               ) : null}
             </div>
-            {breakCompliance.missingBreakfastReasonRequired ? (
+            {manualBreakfastRequired ? (
+              <fieldset className="dialog-field">
+                <legend>Wann hast du Frühstückspause gemacht? (Pflicht)</legend>
+                <p className="muted clock-out-hint">Vorgabe aus Jahresarbeitszeiten – bitte bestätigen oder anpassen.</p>
+                <div className="clock-out-manual-break-row">
+                  <input
+                    type="time"
+                    value={manualBreakfast?.start ?? ''}
+                    onChange={(event) =>
+                      setManualBreakfast((prev) => ({
+                        start: event.target.value,
+                        end: prev?.end ?? '',
+                      }))
+                    }
+                  />
+                  <span>bis</span>
+                  <input
+                    type="time"
+                    value={manualBreakfast?.end ?? ''}
+                    onChange={(event) =>
+                      setManualBreakfast((prev) => ({
+                        start: prev?.start ?? '',
+                        end: event.target.value,
+                      }))
+                    }
+                  />
+                </div>
+              </fieldset>
+            ) : breakCompliance.missingBreakfastReasonRequired ? (
               <label className="dialog-field">
                 Grund fehlendes Frühstück (Pflicht)
                 <textarea
@@ -393,7 +470,35 @@ function ClockOutDialogSession({
                 />
               </label>
             ) : null}
-            {breakCompliance.missingLunchReasonRequired ? (
+            {manualLunchRequired ? (
+              <fieldset className="dialog-field">
+                <legend>Wann hast du Mittagspause gemacht? (Pflicht)</legend>
+                <p className="muted clock-out-hint">Vorgabe aus Jahresarbeitszeiten – bitte bestätigen oder anpassen.</p>
+                <div className="clock-out-manual-break-row">
+                  <input
+                    type="time"
+                    value={manualLunch?.start ?? ''}
+                    onChange={(event) =>
+                      setManualLunch((prev) => ({
+                        start: event.target.value,
+                        end: prev?.end ?? '',
+                      }))
+                    }
+                  />
+                  <span>bis</span>
+                  <input
+                    type="time"
+                    value={manualLunch?.end ?? ''}
+                    onChange={(event) =>
+                      setManualLunch((prev) => ({
+                        start: prev?.start ?? '',
+                        end: event.target.value,
+                      }))
+                    }
+                  />
+                </div>
+              </fieldset>
+            ) : breakCompliance.missingLunchReasonRequired ? (
               <label className="dialog-field">
                 Grund fehlende Mittagspause (Pflicht)
                 <textarea
@@ -405,7 +510,7 @@ function ClockOutDialogSession({
             ) : null}
             {lateEndReasonRequired ? (
               <label className="dialog-field">
-                Grund spätes Ende (Pflicht)
+                Grund Mehrarbeit (Pflicht)
                 <textarea
                   rows={2}
                   value={lateEndReason}
@@ -414,8 +519,25 @@ function ClockOutDialogSession({
                 />
                 {context.plannedEndTime ? (
                   <span className="muted clock-out-hint">
-                    Plan bis {context.plannedEndTime} (Toleranz {context.timeRules.early_start_tolerance_minutes}{' '}
-                    Min.)
+                    Jahresarbeitszeit bis {context.plannedEndTime} (Toleranz{' '}
+                    {context.timeRules.early_start_tolerance_minutes} Min.)
+                  </span>
+                ) : null}
+              </label>
+            ) : null}
+            {earlyEndReasonRequired ? (
+              <label className="dialog-field">
+                Grund früher Feierabend (Pflicht)
+                <textarea
+                  rows={2}
+                  value={earlyEndReason}
+                  onChange={(event) => setEarlyEndReason(event.target.value)}
+                  minLength={EARLY_START_REASON_MIN_LENGTH}
+                />
+                {context.plannedEndTime ? (
+                  <span className="muted clock-out-hint">
+                    Jahresarbeitszeit bis {context.plannedEndTime} (Toleranz{' '}
+                    {context.timeRules.early_start_tolerance_minutes} Min.)
                   </span>
                 ) : null}
               </label>
@@ -441,11 +563,12 @@ function ClockOutDialogSession({
             </div>
             {context.plannedStartTime || context.plannedEndTime ? (
               <p className="muted">
-                Plan: {context.plannedStartTime ?? '–'}
+                Jahresarbeitszeit: {context.plannedStartTime ?? '–'}
                 {context.plannedEndTime ? `–${context.plannedEndTime}` : ''}
-                {context.earlyStartReason ? ` · Grund früher Start: ${context.earlyStartReason}` : ''}
-                {context.lateStartReason ? ` · Grund später Start: ${context.lateStartReason}` : ''}
-                {lateEndReason.trim() ? ` · Grund spätes Ende: ${lateEndReason.trim()}` : ''}
+                {context.earlyStartReason ? ` · Früher Start: ${context.earlyStartReason}` : ''}
+                {context.lateStartReason ? ` · Später Start: ${context.lateStartReason}` : ''}
+                {earlyEndReason.trim() ? ` · Früher Feierabend: ${earlyEndReason.trim()}` : ''}
+                {lateEndReason.trim() ? ` · Mehrarbeit: ${lateEndReason.trim()}` : ''}
               </p>
             ) : null}
             {pauseSummaryLines.length > 0 ? (

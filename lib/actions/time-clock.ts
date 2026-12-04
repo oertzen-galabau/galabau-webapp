@@ -21,6 +21,9 @@ import {
   getOpenEntryForClock,
   getTodayEntry,
 } from '@/lib/time-tracking/clock-entry-session';
+import { isClockInBlocked } from '@/lib/leave/absence-overlap';
+import { loadMergedLeaveDaysForRange } from '@/lib/schedule/load-leave-days';
+import { getAnnualPlannedDayForDate } from '@/lib/time-tracking/annual-day-context';
 import {
   EARLY_START_REASON_MIN_LENGTH,
   getPlannedDayStartForUser,
@@ -81,39 +84,45 @@ export async function clockInWork(payload?: {
   }
 
   const rules = await loadTenantTimeTrackingRules(supabase, tenantId);
-  const plan = await getPlannedDayStartForUser(supabase, tenantId, userId, workDate);
+  const [annual, plan, leaveDays] = await Promise.all([
+    getAnnualPlannedDayForDate(supabase, tenantId, workDate),
+    getPlannedDayStartForUser(supabase, tenantId, userId, workDate),
+    loadMergedLeaveDaysForRange(supabase, tenantId, workDate, workDate),
+  ]);
 
   const nowDate = new Date();
   const now = toTimeString(nowDate);
 
+  if (isClockInBlocked(leaveDays, userId, workDate, now)) {
+    throw new Error('Zu dieser Uhrzeit besteht eine feste Abwesenheit oder genehmigte Abwesenheit.');
+  }
+
   let earlyStartReason: string | null = null;
   let lateStartReason: string | null = null;
-  if (plan) {
-    const early = isStartBeforePlannedWithTolerance(
-      now,
-      plan.plannedStartTime,
-      rules.early_start_tolerance_minutes,
-    );
-    if (early) {
-      const reason = payload?.earlyStartReason?.trim() ?? '';
-      if (reason.length < EARLY_START_REASON_MIN_LENGTH) {
-        throw new Error(
-          `Geplant ab ${plan.plannedStartTime.slice(0, 5)} — bitte einen Grund für den frühen Start angeben (min. ${EARLY_START_REASON_MIN_LENGTH} Zeichen).`,
-        );
-      }
-      earlyStartReason = reason;
+  const early = isStartBeforePlannedWithTolerance(
+    now,
+    annual.plannedStartTime,
+    rules.early_start_tolerance_minutes,
+  );
+  if (early) {
+    const reason = payload?.earlyStartReason?.trim() ?? '';
+    if (reason.length < EARLY_START_REASON_MIN_LENGTH) {
+      throw new Error(
+        `Jahresarbeitszeit ab ${annual.plannedStartTime.slice(0, 5)} — bitte einen Grund für den frühen Start angeben (min. ${EARLY_START_REASON_MIN_LENGTH} Zeichen).`,
+      );
     }
+    earlyStartReason = reason;
+  }
 
-    const lateStart = isStartAfterPlannedEnd(now, plan.plannedEndTime);
-    if (lateStart) {
-      const reason = payload?.lateStartReason?.trim() ?? '';
-      if (reason.length < EARLY_START_REASON_MIN_LENGTH) {
-        throw new Error(
-          `Geplant bis ${plan.plannedEndTime.slice(0, 5)} — bitte einen Grund für den späten Start angeben (min. ${EARLY_START_REASON_MIN_LENGTH} Zeichen).`,
-        );
-      }
-      lateStartReason = reason;
+  const lateStart = isStartAfterPlannedEnd(now, annual.plannedEndTime);
+  if (lateStart) {
+    const reason = payload?.lateStartReason?.trim() ?? '';
+    if (reason.length < EARLY_START_REASON_MIN_LENGTH) {
+      throw new Error(
+        `Jahresarbeitszeit bis ${annual.plannedEndTime.slice(0, 5)} — bitte einen Grund für den späten Start angeben (min. ${EARLY_START_REASON_MIN_LENGTH} Zeichen).`,
+      );
     }
+    lateStartReason = reason;
   }
 
   const { data: assignment } = await supabase
@@ -136,8 +145,8 @@ export async function clockInWork(payload?: {
       end_time: null,
       travel_minutes: 0,
       work_minutes: 0,
-      planned_start_time: plan?.plannedStartTime ?? null,
-      planned_end_time: plan?.plannedEndTime ?? null,
+      planned_start_time: annual.plannedStartTime,
+      planned_end_time: annual.plannedEndTime,
       schedule_entry_id: plan?.scheduleEntryId ?? null,
       early_start_reason: earlyStartReason,
       late_start_reason: lateStartReason,

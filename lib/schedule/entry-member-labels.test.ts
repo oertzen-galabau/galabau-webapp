@@ -54,6 +54,15 @@ describe('sortedEntryMemberLines', () => {
     assert.equal(team.members[1]?.isForeman, false);
   });
 
+  it('zeigt Firma und Ansprechpartner als eine Zeile', () => {
+    const team = sortedEntryTeamDisplay({
+      members: [],
+      foreman: null,
+      external_workers_text: 'GS Nord GmbH, Max Müller · Beispiel +2',
+    });
+    assert.deepEqual(team.external, ['GS Nord GmbH, Max Müller', 'Beispiel +2']);
+  });
+
   it('trennt Subunternehmer-Freitext von Mitarbeitern', () => {
     const entry = {
       foreman: null,

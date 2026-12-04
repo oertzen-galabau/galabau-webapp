@@ -1,4 +1,5 @@
 import type { ScheduleEntryView, ScheduleMemberRow } from '@/lib/schedule/load-plan-data';
+import { splitExternalWorkerDisplayLines } from '@/lib/schedule/external-workers-text';
 
 /** Rolle „Subunternehmer“ → gelber Bereich in Einsatzplan/PDF (nicht Team-Weiß). */
 export const SCHEDULE_SUBCONTRACTOR_ROLE_SLUG = 'subunternehmer';
@@ -25,12 +26,7 @@ export type EntryTeamDisplay = {
 };
 
 function externalWorkerLines(text: string | null | undefined): string[] {
-  const raw = text?.trim();
-  if (!raw) return [];
-  return raw
-    .split(',')
-    .map((part) => part.trim())
-    .filter(Boolean);
+  return splitExternalWorkerDisplayLines(text);
 }
 
 function memberIsListed(member: ScheduleMemberRow): boolean {

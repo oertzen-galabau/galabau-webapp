@@ -27,6 +27,17 @@ export function addDays(isoDate: string, days: number): string {
   return formatIsoDate(d);
 }
 
+/** Vorheriger Werktag (Mo–Fr): Montag → Freitag, sonst Kalendertag −1 (Wochenende → Freitag). */
+export function previousWorkday(isoDate: string): string {
+  let day = addDays(isoDate, -1);
+  for (let i = 0; i < 7; i += 1) {
+    const weekday = parseIsoDate(day).getUTCDay(); // 0 So … 6 Sa
+    if (weekday !== 0 && weekday !== 6) return day;
+    day = addDays(day, -1);
+  }
+  return addDays(isoDate, -1);
+}
+
 /** Mo–Fr standardmäßig sichtbar; Sa–So optional ausklappbar. */
 export const SCHEDULE_DEFAULT_VISIBLE_DAYS = 5;
 export const SCHEDULE_WEEKEND_START_INDEX = 5;

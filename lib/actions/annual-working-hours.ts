@@ -10,13 +10,16 @@ import type { MonthWorkingHoursInput } from '@/lib/annual-working-hours/types';
 const FIELD_KEYS: (keyof MonthWorkingHoursInput)[] = [
   'work_start',
   'work_end_normal',
-  'work_end_friday',
   'breakfast_start',
   'breakfast_end',
   'lunch_start',
   'lunch_end',
   'lunch2_start',
   'lunch2_end',
+  'work_start_friday',
+  'work_end_friday',
+  'breakfast_start_friday',
+  'breakfast_end_friday',
 ];
 
 function requirePerm(ctx: Awaited<ReturnType<typeof getActionContext>>, key: PermissionKey) {

@@ -35,9 +35,11 @@ import {
   copyScheduleWeek,
   moveScheduleEntry,
   reorderScheduleDayEntries,
+  rescheduleScheduleEntryTimes,
   publishScheduleDay,
   publishScheduleWeek,
 } from '@/lib/actions/schedule';
+import { shiftPlanTimesByDeltaPx } from '@/lib/schedule/day-timeline';
 import { scheduleEntryPhase } from '@/lib/schedule/entry-phase';
 import { formatPlannedPausesShort } from '@/lib/annual-working-hours/planned-pauses';
 import {
@@ -50,6 +52,7 @@ import {
   addDays,
   formatGermanDate,
   mondayOfWeek,
+  previousWorkday,
   SCHEDULE_DEFAULT_VISIBLE_DAYS,
   SCHEDULE_WEEKEND_START_INDEX,
   todayIsoInBerlin,
@@ -305,6 +308,9 @@ export function SchedulePlanningClient({
   const [emailPending, setEmailPending] = useState(false);
   const [printDayDialogOpen, setPrintDayDialogOpen] = useState(false);
   const [printDayDate, setPrintDayDate] = useState(selectedDay);
+  const [copyDayDialogOpen, setCopyDayDialogOpen] = useState(false);
+  const [copySourceDay, setCopySourceDay] = useState(() => previousWorkday(selectedDay));
+  const [copyTargetDay, setCopyTargetDay] = useState(selectedDay);
   const [actionError, setActionError] = useState<string | null>(null);
   const [now, setNow] = useState(() => new Date());
   const [weekendExpanded, setWeekendExpanded] = useState(false);
@@ -523,7 +529,33 @@ export function SchedulePlanningClient({
         setActionError('Bitte auf einen Wochentag ablegen.');
         return;
       }
-      if (entry.start_date === targetDay) return;
+
+      if (entry.start_date === targetDay) {
+        if (view !== 'day') return;
+        const shifted = shiftPlanTimesByDeltaPx(
+          entry.start_time,
+          entry.end_time,
+          event.delta.y,
+        );
+        if (!shifted) return;
+
+        startTransition(async () => {
+          setActionError(null);
+          try {
+            const fd = new FormData();
+            fd.set('entry_id', payload.entryId);
+            fd.set('start_time', shifted.start);
+            fd.set('end_time', shifted.end);
+            await rescheduleScheduleEntryTimes(fd);
+            router.refresh();
+          } catch (e) {
+            setActionError(
+              e instanceof Error ? e.message : 'Zeit konnte nicht verschoben werden',
+            );
+          }
+        });
+        return;
+      }
 
       startTransition(async () => {
         setActionError(null);
@@ -752,14 +784,14 @@ export function SchedulePlanningClient({
                     type="button"
                     className="secondary-button secondary-button--compact"
                     disabled={pending}
-                    onClick={() => startTransition(async () => {
-                      const fd = new FormData();
-                      fd.set('target_day', selectedDay);
-                      await copyScheduleDay(fd);
-                      router.refresh();
-                    })}
+                    onClick={() => {
+                      setCopyTargetDay(selectedDay);
+                      setCopySourceDay(previousWorkday(selectedDay));
+                      setActionError(null);
+                      setCopyDayDialogOpen(true);
+                    }}
                   >
-                    Vortag kopieren
+                    Tag kopieren
                   </button>
                 ) : null}
               </div>
@@ -984,6 +1016,12 @@ export function SchedulePlanningClient({
             markDay
             className="schedule-day-timeline-drop"
           >
+            {formatPlannedPausesShort(plan.plannedPausesByDay[selectedDay] ?? []) ? (
+              <p className="schedule-day-pauses-summary muted" title="Pausen (Jahresarbeitszeiten)">
+                Pausen:{' '}
+                {formatPlannedPausesShort(plan.plannedPausesByDay[selectedDay] ?? [])}
+              </p>
+            ) : null}
             <ScheduleDayTimeline
               entries={dayEntries}
               selectedDay={selectedDay}
@@ -1022,6 +1060,89 @@ export function SchedulePlanningClient({
         </DragOverlay>
         </ScheduleDndRoot>
       </DndContext>
+
+      {canManage ? (
+        <AppDialog
+          open={copyDayDialogOpen}
+          onClose={() => setCopyDayDialogOpen(false)}
+          title="Einsatzplan kopieren"
+          footer={
+            <div className="dialog-actions">
+              <button
+                type="button"
+                className="text-button"
+                disabled={pending}
+                onClick={() => setCopyDayDialogOpen(false)}
+              >
+                Abbrechen
+              </button>
+              <button
+                type="button"
+                className="primary-button primary-button--compact"
+                disabled={
+                  pending || !copySourceDay || !copyTargetDay || copySourceDay === copyTargetDay
+                }
+                onClick={() =>
+                  startTransition(async () => {
+                    setActionError(null);
+                    try {
+                      const fd = new FormData();
+                      fd.set('source_day', copySourceDay);
+                      fd.set('target_day', copyTargetDay);
+                      await copyScheduleDay(fd);
+                      setCopyDayDialogOpen(false);
+                      router.refresh();
+                    } catch (error) {
+                      setActionError(
+                        error instanceof Error
+                          ? error.message
+                          : 'Kopieren fehlgeschlagen',
+                      );
+                    }
+                  })
+                }
+              >
+                {pending ? 'Kopiert …' : 'Kopieren'}
+              </button>
+            </div>
+          }
+        >
+          <p className="muted" style={{ margin: '0 0 12px' }}>
+            z. B. Freitag auf Montag — Einsätze vom Quelltag werden auf den Zieltag übernommen.
+          </p>
+          <div className="schedule-copy-day-fields">
+            <label className="schedule-print-day-field">
+              Von (Quelltag)
+              <input
+                type="date"
+                value={copySourceDay}
+                onChange={(e) => setCopySourceDay(e.target.value)}
+                disabled={pending}
+              />
+              <span className="muted schedule-copy-day-hint">
+                {copySourceDay ? formatGermanWeekdayDate(copySourceDay) : '—'}
+              </span>
+            </label>
+            <label className="schedule-print-day-field">
+              Nach (Zieltag)
+              <input
+                type="date"
+                value={copyTargetDay}
+                onChange={(e) => setCopyTargetDay(e.target.value)}
+                disabled={pending}
+              />
+              <span className="muted schedule-copy-day-hint">
+                {copyTargetDay ? formatGermanWeekdayDate(copyTargetDay) : '—'}
+              </span>
+            </label>
+          </div>
+          {actionError && copyDayDialogOpen ? (
+            <p className="form-error" role="alert" style={{ marginTop: 12 }}>
+              {actionError}
+            </p>
+          ) : null}
+        </AppDialog>
+      ) : null}
 
       {canShare ? (
         <AppDialog
@@ -1091,6 +1212,7 @@ export function SchedulePlanningClient({
           defaultSiteId={dialogDefaults.siteId}
           defaultDay={dialogDefaults.day ?? selectedDay}
           weekDays={plan.weekDays}
+          plannedWorkTimesByDay={plan.plannedWorkTimesByDay}
           readOnly={!canManage}
           badWeatherBookingCode={badWeatherBookingCode}
         />

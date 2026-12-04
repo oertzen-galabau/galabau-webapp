@@ -21,6 +21,15 @@ async function resolveTenantSlugHeader(): Promise<string | undefined> {
   return undefined;
 }
 
+/** Bei Superadmin-Bypass RLS umgehen; `tenant_id` in Queries trotzdem setzen. */
+export async function createTenantScopedClient(bypassRls: boolean) {
+  if (bypassRls) {
+    const { createAdminClient } = await import('@/lib/supabase/admin');
+    return createAdminClient();
+  }
+  return createClient();
+}
+
 export async function createClient() {
   const cookieStore = await cookies();
   const tenantSlug = await resolveTenantSlugHeader();

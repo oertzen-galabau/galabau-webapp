@@ -19,8 +19,8 @@ export function pauseMinutesToSubtract(
 ): number {
   const lunch2 = breakMinutes(month.lunch2_start, month.lunch2_end);
   if (variant === 'friday') {
-    // Kurzer Freitag: nur optionale zweite Mittagspause abziehen (wie Excel-Spalte Freitag).
-    return lunch2;
+    // Freitag: kein Mittag (Mittag nur Mo–Do).
+    return 0;
   }
   return (
     breakMinutes(month.lunch_start, month.lunch_end) +
@@ -78,7 +78,12 @@ export function calculateAnnualWorkingHours(
     const month = months[i] ?? months[0];
     const { monThu, friday } = countWeekdaysInMonth(year, i + 1);
     const normalMinutes = netDayMinutes(month.work_start, month.work_end_normal, month, 'normal');
-    const fridayMinutes = netDayMinutes(month.work_start, month.work_end_friday, month, 'friday');
+    const fridayMinutes = netDayMinutes(
+      month.work_start_friday,
+      month.work_end_friday,
+      month,
+      'friday',
+    );
     workdaysMonThu += monThu;
     workdaysFriday += friday;
     yearMinutes += monThu * normalMinutes + friday * fridayMinutes;

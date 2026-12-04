@@ -157,6 +157,7 @@ export type TimeEntry = {
   early_start_reason: string | null;
   late_start_reason: string | null;
   late_end_reason: string | null;
+  early_end_reason: string | null;
   planned_start_time: string | null;
   planned_end_time: string | null;
   schedule_entry_id: string | null;
@@ -182,13 +183,16 @@ export type TimeEntryInterval = {
 export type TenantAnnualWorkingHoursMonth = {
   work_start: string;
   work_end_normal: string;
-  work_end_friday: string;
   breakfast_start: string;
   breakfast_end: string;
   lunch_start: string;
   lunch_end: string;
   lunch2_start: string;
   lunch2_end: string;
+  work_start_friday: string;
+  work_end_friday: string;
+  breakfast_start_friday: string;
+  breakfast_end_friday: string;
 };
 
 export type TenantAnnualWorkingHours = {
@@ -225,6 +229,21 @@ export type LeaveRequest = {
   end_date: string;
   status: LeaveStatus;
   notes: string | null;
+};
+
+export type EmployeeFixedAbsenceDayPart = 'full' | 'morning' | 'afternoon';
+export type EmployeeFixedAbsenceReason = 'teilzeit' | 'berufsschule' | 'sonstige';
+
+export type EmployeeFixedAbsence = {
+  id: string;
+  tenant_id: string;
+  user_id: string;
+  weekday: number;
+  day_part: EmployeeFixedAbsenceDayPart;
+  reason: EmployeeFixedAbsenceReason;
+  note: string | null;
+  created_at: string;
+  updated_at: string;
 };
 
 export type PayrollBookingCode = {

@@ -1,25 +1,29 @@
 'use client';
 
 import Link from 'next/link';
+import { ChevronDown } from 'lucide-react';
 import { useState } from 'react';
 import type { EmployeeInviteResult } from '@/lib/actions/admin';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import {
+  buildInviteShareText,
+  formatInviteExpiryDe,
+  shareInviteMessage,
+} from '@/lib/team/invite-share';
 
 type Props = {
   title: string;
   result: Extract<EmployeeInviteResult, { ok: true }>;
+  /** Optional: öffnet WhatsApp direkt zum Kontakt */
+  phone?: string | null;
 };
 
-function formatExpiry(iso: string) {
-  return new Date(iso).toLocaleString('de-DE', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
-
-export function EmployeeInviteCredentials({ title, result }: Props) {
+export function EmployeeInviteCredentials({ title, result, phone }: Props) {
   const [copiedField, setCopiedField] = useState<string | null>(null);
 
   async function copyText(label: string, value: string) {
@@ -28,12 +32,20 @@ export function EmployeeInviteCredentials({ title, result }: Props) {
     window.setTimeout(() => setCopiedField(null), 2000);
   }
 
-  const allText = [
-    `Einladungslink: ${result.inviteUrl}`,
-    `E-Mail: ${result.email}`,
-    `Einmalpasswort: ${result.tempPassword}`,
-    `Gültig bis: ${formatExpiry(result.expiresAt)}`,
-  ].join('\n');
+  const allText = buildInviteShareText({
+    inviteUrl: result.inviteUrl,
+    email: result.email,
+    tempPassword: result.tempPassword,
+    expiresAtIso: result.expiresAt,
+  });
+
+  async function shareWhatsApp() {
+    await shareInviteMessage({
+      text: allText,
+      phone,
+      title: 'Einladung',
+    });
+  }
 
   return (
     <div className="invite-credentials panel" style={{ marginBottom: 16 }}>
@@ -80,14 +92,23 @@ export function EmployeeInviteCredentials({ title, result }: Props) {
         </div>
         <div>
           <dt>Gültig bis</dt>
-          <dd>{formatExpiry(result.expiresAt)}</dd>
+          <dd>{formatInviteExpiryDe(result.expiresAt)}</dd>
         </div>
       </dl>
 
-      <div className="inline-actions">
-        <button type="button" className="primary-button primary-button--compact" onClick={() => copyText('all', allText)}>
-          {copiedField === 'all' ? 'Alles kopiert' : 'Alles kopieren'}
-        </button>
+      <div className="inline-actions" style={{ flexWrap: 'wrap', gap: '8px 12px' }}>
+        <DropdownMenu modal={false}>
+          <DropdownMenuTrigger className="secondary-button secondary-button--compact schedule-toolbar-menu-trigger">
+            Teilen
+            <ChevronDown size={16} aria-hidden />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start">
+            <DropdownMenuItem onClick={() => void shareWhatsApp()}>WhatsApp</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => void copyText('all', allText)}>
+              {copiedField === 'all' ? 'Alles kopiert' : 'Alles kopieren'}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
 
       {result.emailSent ? (
