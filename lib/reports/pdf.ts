@@ -136,17 +136,15 @@ export async function buildReportPdf(input: ReportInput): Promise<Uint8Array> {
   }
   y -= 8;
 
-  if (hourly) {
-    drawSubheading('Maschine / Material');
-    if (input.resources.length) {
-      for (const item of input.resources) {
-        drawLine(`${item.equipment_name}${formatQuantityLine(item.quantity, item.unit, item.hours)}`);
-      }
-    } else {
-      drawLine('Keine Einträge');
+  drawSubheading('Maschine / Material');
+  if (input.resources.length) {
+    for (const item of input.resources) {
+      drawLine(`${item.equipment_name}${formatQuantityLine(item.quantity, item.unit, item.hours)}`);
     }
-    y -= 8;
+  } else {
+    drawLine('Keine Einträge');
   }
+  y -= 8;
 
   drawSubheading('Subunternehmer');
   if (input.subcontractors.length) {
@@ -185,7 +183,7 @@ export async function buildReportPdf(input: ReportInput): Promise<Uint8Array> {
   drawSubheading('Bemerkung');
   drawLine(input.notes ?? '—');
 
-  if (hourly && input.signatures?.length) {
+  if (input.signatures?.length) {
     y -= 8;
     drawSubheading('Unterschriften');
     for (const signature of input.signatures) {

@@ -425,8 +425,6 @@ export function DailyReportForm({
       setReportType(draft.reportType);
     }
 
-    const draftHourly = isHourlyWageRapport(draft.reportType);
-
     setDictationTranscript(draft.transcript);
     setDictationExtraction(JSON.stringify(draft));
     if (draft.notes) setNotes((current) => (current ? `${current}\n${draft.notes}` : draft.notes ?? ''));
@@ -457,7 +455,7 @@ export function DailyReportForm({
       );
     }
 
-    if (draftHourly && draft.resources.length > 0) {
+    if (draft.resources.length > 0) {
       setResources(
         draft.resources.map((item) =>
           createResourceRow({
@@ -470,7 +468,7 @@ export function DailyReportForm({
       );
     }
 
-    if (draftHourly && draft.subcontractors.length > 0) {
+    if (draft.subcontractors.length > 0) {
       setSubcontractorGroups(
         draft.subcontractors.map((group) =>
           createSubcontractorGroup({
@@ -489,9 +487,7 @@ export function DailyReportForm({
     }
 
     const lowWorkerMatches = draft.workers.filter((worker) => worker.matchConfidence === 'low').length;
-    const lowPartnerMatches = draftHourly
-      ? draft.subcontractors.filter((group) => group.matchConfidence === 'low').length
-      : 0;
+    const lowPartnerMatches = draft.subcontractors.filter((group) => group.matchConfidence === 'low').length;
     const reviewParts: string[] = [];
     if (lowWorkerMatches > 0) {
       reviewParts.push(`${lowWorkerMatches} Mitarbeiter-Zuordnung(en)`);
@@ -538,21 +534,19 @@ export function DailyReportForm({
     if (dictationTranscript) formData.set('dictation_transcript', dictationTranscript);
     if (dictationExtraction) formData.set('dictation_extraction', dictationExtraction);
 
-    if (isHourlyWageRapport(reportType)) {
-      appendSubcontractorGroupsToFormData(
-        formData,
-        subcontractorGroups.map((group) => ({
-          groupKey: group.groupKey,
-          partnerId: group.partnerId,
-          companyName: group.companyName,
-          workDescription: group.workDescription,
-          workers: group.workers.map((worker) => ({
-            workerName: worker.workerName,
-            hours: worker.hours,
-          })),
+    appendSubcontractorGroupsToFormData(
+      formData,
+      subcontractorGroups.map((group) => ({
+        groupKey: group.groupKey,
+        partnerId: group.partnerId,
+        companyName: group.companyName,
+        workDescription: group.workDescription,
+        workers: group.workers.map((worker) => ({
+          workerName: worker.workerName,
+          hours: worker.hours,
         })),
-      );
-    }
+      })),
+    );
 
     const photoBytes = formData
       .getAll('photos')
@@ -606,7 +600,7 @@ export function DailyReportForm({
               >
                 <span className="daily-report-type-option-body">
                   <strong>{dailyReportLabel}</strong>
-                  <span className="muted">Wetter, Tätigkeiten, Fotos, Bemerkung — ohne Stunden und Unterschriften</span>
+                  <span className="muted">Mitarbeiter, Leistung, Maschine/Material, Subunternehmer, Lieferungen, Fotos, optionale Unterschriften</span>
                 </span>
               </button>
               <button
@@ -618,7 +612,7 @@ export function DailyReportForm({
               >
                 <span className="daily-report-type-option-body">
                   <strong>{hourlyRapportLabel}</strong>
-                  <span className="muted">Stunden, Leistung, Maschine/Material, Unterschriften</span>
+                  <span className="muted">Stunden, Leistung, Maschine/Material, Subunternehmer, optionale Unterschriften</span>
                 </span>
               </button>
             </fieldset>
@@ -887,7 +881,6 @@ export function DailyReportForm({
         </div>
       </section>
 
-      {hourlyRapport && (
       <section className="input-form-section">
         <h3 className="input-form-section-title">Maschine / Material</h3>
         <div className="input-form-work-equipment-rows">
@@ -976,9 +969,7 @@ export function DailyReportForm({
           ))}
         </div>
       </section>
-      )}
 
-      {hourlyRapport && (
       <section className="input-form-section">
         <h3 className="input-form-section-title">Subunternehmer</h3>
         <p className="muted input-form-span-full" style={{ marginTop: 0 }}>
@@ -1172,7 +1163,6 @@ export function DailyReportForm({
           })}
         </div>
       </section>
-      )}
 
       {!hourlyRapport && (
       <section className="input-form-section">
@@ -1233,9 +1223,10 @@ export function DailyReportForm({
         </label>
       </section>
 
-      {hourlyRapport && (
       <section className="input-form-section">
-        <h3 className="input-form-section-title">Unterschriften</h3>
+        <h3 className="input-form-section-title">
+          Unterschriften <span className="report-optional-label">optional</span>
+        </h3>
         <div className="report-signatures-grid">
           <SignaturePadField
             role="contractor"
@@ -1271,7 +1262,6 @@ export function DailyReportForm({
           />
         </div>
       </section>
-      )}
 
       {error && <p className="form-error">{error}</p>}
 

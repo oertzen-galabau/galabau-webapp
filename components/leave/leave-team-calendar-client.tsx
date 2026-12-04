@@ -12,6 +12,7 @@ import {
   type CSSProperties,
   type KeyboardEvent,
 } from 'react';
+import { updateLeaveStatus } from '@/lib/actions/employee';
 import { LeaveRequestForm } from '@/components/leave/leave-request-form';
 import { AppDialog } from '@/components/ui/app-dialogs';
 import { AppSelect } from '@/components/ui/app-select';
@@ -19,6 +20,7 @@ import {
   calendarBarLayoutStyle,
   calendarBarTitle,
   calendarBarTone,
+  calendarLeaveTypeLabel,
   type LeaveCalendarViewer,
 } from '@/lib/leave/calendar-display';
 import {
@@ -41,15 +43,41 @@ import {
   tenantClosureForDay,
   tenantClosureTitlesForDay,
 } from '@/lib/leave/calendar-tenant-closures';
+import { canEditLeaveRequest, LEAVE_STATUS_LABELS } from '@/lib/leave/request-editable';
 import { useLeaveCalendarLayout } from '@/lib/leave/use-leave-calendar-density';
 import { useLeaveCalendarClosureHint } from '@/lib/leave/use-leave-calendar-closure-hint';
 import { todayIsoInBerlin } from '@/lib/schedule/week';
+import type { LeaveRequest, LeaveStatus, LeaveType } from '@/lib/types/database';
+import { businessDaysBetween } from '@/lib/utils/time';
 
 type Props = {
   data: TeamLeaveCalendarData;
   canRequest: boolean;
+  canApprove: boolean;
   viewer: LeaveCalendarViewer;
 };
+
+type SelectedCalendarBar = {
+  request: LeaveCalendarRequest;
+  personName: string;
+};
+
+function toEditableLeaveRequest(request: LeaveCalendarRequest): LeaveRequest {
+  return {
+    id: request.id,
+    tenant_id: '',
+    user_id: request.user_id,
+    leave_type: request.leave_type as LeaveType,
+    start_date: request.start_date,
+    end_date: request.end_date,
+    status: request.status as LeaveStatus,
+    notes: request.note ?? null,
+  };
+}
+
+function isFixedCalendarEntry(request: LeaveCalendarRequest): boolean {
+  return request.source === 'fixed' || request.id.startsWith('fixed:');
+}
 
 const LEAVE_TYPE_FILTER_OPTIONS = [
   { value: '', label: 'Alle Abwesenheitsarten' },
@@ -66,11 +94,12 @@ function requestsByUserMap(requests: LeaveCalendarRequest[]): Map<string, LeaveC
   return map;
 }
 
-export function LeaveTeamCalendarClient({ data, canRequest, viewer }: Props) {
+export function LeaveTeamCalendarClient({ data, canRequest, canApprove, viewer }: Props) {
   const [search, setSearch] = useState('');
   const [workAreaId, setWorkAreaId] = useState('');
   const [leaveTypeFilter, setLeaveTypeFilter] = useState('');
   const [requestOpen, setRequestOpen] = useState(false);
+  const [selectedBar, setSelectedBar] = useState<SelectedCalendarBar | null>(null);
   const router = useRouter();
   const scrollRef = useRef<HTMLDivElement>(null);
   const scrolledYearRef = useRef<string | null>(null);
@@ -160,6 +189,34 @@ export function LeaveTeamCalendarClient({ data, canRequest, viewer }: Props) {
   const prevYear = addYears(data.year, -1);
   const nextYear = addYears(data.year, 1);
   const yearHref = (y: string) => `/app/urlaub?year=${y}`;
+
+  const selectedFixed = selectedBar ? isFixedCalendarEntry(selectedBar.request) : false;
+  const selectedEditable =
+    selectedBar && !selectedFixed
+      ? canEditLeaveRequest(
+          { status: selectedBar.request.status as LeaveStatus },
+          {
+            isOwner: selectedBar.request.user_id === viewer.userId,
+            canApprove,
+          },
+        )
+      : false;
+  const selectedShowApprove =
+    Boolean(selectedBar) && !selectedFixed && canApprove && selectedBar?.request.status === 'pending';
+  const selectedTypeLabel = selectedBar
+    ? calendarLeaveTypeLabel(selectedBar.request.leave_type, viewer, selectedBar.request.user_id, {
+        dayPart: selectedBar.request.day_part,
+        fixedReason: selectedBar.request.fixed_reason,
+        note: selectedBar.request.note,
+      })
+    : '';
+  const selectedStatusLabel = selectedBar
+    ? LEAVE_STATUS_LABELS[selectedBar.request.status as LeaveStatus] ??
+      (selectedFixed ? 'Fester Rhythmus' : selectedBar.request.status)
+    : '';
+  const selectedDays = selectedBar
+    ? businessDaysBetween(selectedBar.request.start_date, selectedBar.request.end_date)
+    : 0;
 
   const scrollCalendarToToday = useCallback(() => {
     const el = scrollRef.current;
@@ -429,9 +486,11 @@ export function LeaveTeamCalendarClient({ data, canRequest, viewer }: Props) {
                       dayColMinPx,
                       item.request.day_part,
                     );
+                    const personName = `${emp.first_name} ${emp.last_name}`.trim();
                     return (
-                      <div
+                      <button
                         key={item.request.id}
+                        type="button"
                         className={`leave-calendar-bar leave-calendar-bar--${tone}`}
                         style={{
                           left: barGeom.left,
@@ -439,9 +498,14 @@ export function LeaveTeamCalendarClient({ data, canRequest, viewer }: Props) {
                           top: 6 + item.row * rowLanePx,
                         }}
                         title={title}
+                        aria-label={`${personName}: ${title}`}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          setSelectedBar({ request: item.request, personName });
+                        }}
                       >
                         <span className="leave-calendar-bar-label">{title}</span>
-                      </div>
+                      </button>
                     );
                   })}
                 </div>
@@ -486,6 +550,96 @@ export function LeaveTeamCalendarClient({ data, canRequest, viewer }: Props) {
           panelClassName="dialog-panel--form"
         >
           <LeaveRequestForm />
+        </AppDialog>
+      )}
+
+      {selectedBar && (
+        <AppDialog
+          open
+          onClose={() => setSelectedBar(null)}
+          title={selectedBar.personName}
+          subtitle={selectedTypeLabel}
+          panelClassName="dialog-panel--form"
+        >
+          <div className="leave-calendar-detail">
+            {selectedEditable ? (
+              <LeaveRequestForm
+                request={toEditableLeaveRequest(selectedBar.request)}
+                onSuccess={() => setSelectedBar(null)}
+              />
+            ) : (
+              <>
+                <dl className="leave-calendar-detail-meta">
+                  <div>
+                    <dt>Zeitraum</dt>
+                    <dd>
+                      {selectedBar.request.start_date === selectedBar.request.end_date
+                        ? selectedBar.request.start_date
+                        : `${selectedBar.request.start_date} – ${selectedBar.request.end_date}`}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Dauer</dt>
+                    <dd>
+                      {selectedFixed &&
+                      selectedBar.request.day_part &&
+                      selectedBar.request.day_part !== 'full'
+                        ? '0,5 Tag (fester Rhythmus)'
+                        : selectedDays === 1
+                          ? '1 Tag'
+                          : `${selectedDays} Tage`}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Status</dt>
+                    <dd>{selectedStatusLabel}</dd>
+                  </div>
+                  {selectedBar.request.note?.trim() && (
+                    <div className="leave-calendar-detail-note">
+                      <dt>Notiz</dt>
+                      <dd>{selectedBar.request.note}</dd>
+                    </div>
+                  )}
+                </dl>
+                {selectedFixed && (
+                  <p className="muted">
+                    Feste Abwesenheit aus dem Mitarbeiter-Rhythmus — nicht über Anträge änderbar.
+                  </p>
+                )}
+              </>
+            )}
+
+            {selectedShowApprove && (
+              <div className="leave-calendar-detail-actions">
+                <form
+                  action={async (formData) => {
+                    await updateLeaveStatus(formData);
+                    setSelectedBar(null);
+                    router.refresh();
+                  }}
+                >
+                  <input type="hidden" name="id" value={selectedBar.request.id} />
+                  <input type="hidden" name="status" value="approved" />
+                  <button type="submit" className="primary-button primary-button--compact">
+                    Genehmigen
+                  </button>
+                </form>
+                <form
+                  action={async (formData) => {
+                    await updateLeaveStatus(formData);
+                    setSelectedBar(null);
+                    router.refresh();
+                  }}
+                >
+                  <input type="hidden" name="id" value={selectedBar.request.id} />
+                  <input type="hidden" name="status" value="rejected" />
+                  <button type="submit" className="secondary-button secondary-button--compact">
+                    Ablehnen
+                  </button>
+                </form>
+              </div>
+            )}
+          </div>
         </AppDialog>
       )}
     </div>

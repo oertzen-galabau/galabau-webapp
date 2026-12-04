@@ -23,11 +23,13 @@ describe('daily log dictation prompts', () => {
     assert.match(prompt, /Wetter.*ignorieren/i);
   });
 
-  it('builds daily report prompt with workers and empty resource/subcontractor arrays', () => {
+  it('builds daily report prompt with workers, resources and subcontractors', () => {
     const prompt = buildStructureSystemPrompt('daily_report', hints);
     assert.match(prompt, /Tagesbericht/);
     assert.match(prompt, /workers: nur Personen/);
-    assert.match(prompt, /resources und subcontractors müssen leere Arrays/);
+    assert.match(prompt, /resources: Maschinen oder Material/);
+    assert.match(prompt, /subcontractors: Fremdfirmen/);
+    assert.doesNotMatch(prompt, /müssen leere Arrays/);
     assert.doesNotMatch(prompt, /Std\.-Lohn-Rapport/);
   });
 

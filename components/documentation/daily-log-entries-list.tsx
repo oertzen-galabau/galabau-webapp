@@ -13,7 +13,6 @@ import { formatSignatureAuditLine } from '@/lib/documentation/signature-location
 import { DailyLogReportTypeBadge } from '@/components/documentation/daily-log-report-type-badge';
 import {
   displayTitleForLog,
-  isHourlyWageRapport,
   type DailyLogReportType,
   type TenantReportLabelConfig,
 } from '@/lib/documentation/report-labels';
@@ -233,7 +232,6 @@ export function DailyLogEntriesList({
       {error && <p className="form-error" style={{ marginBottom: 12 }}>{error}</p>}
       <div className="form-stack">
         {logs.map((log) => {
-          const hourly = isHourlyWageRapport(log.report_type);
           const displayTitle = displayTitleForLog(log.report_type, log.custom_title, reportLabels);
           return (
           <div key={log.id} className="panel" style={{ padding: 16 }}>
@@ -290,7 +288,7 @@ export function DailyLogEntriesList({
               </div>
             )}
 
-            {hourly && log.resources.length > 0 && (
+            {log.resources.length > 0 && (
               <div className="documentation-entry-group">
                 <p className="documentation-entry-group-title">Maschine / Material</p>
                 <ul className="documentation-entry-list">
@@ -305,7 +303,7 @@ export function DailyLogEntriesList({
               </div>
             )}
 
-            {hourly && log.signatures.length > 0 && (
+            {log.signatures.length > 0 && (
               <div className="documentation-entry-group">
                 <p className="documentation-entry-group-title">Unterschriften</p>
                 <div className="documentation-photo-grid">

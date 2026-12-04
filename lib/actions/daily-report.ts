@@ -21,7 +21,6 @@ import { buildStoragePath, deletePrivateFile, uploadPrivateFile } from '@/lib/su
 import {
   isHourlyWageRapport,
   parseDailyLogReportType,
-  type DailyLogReportType,
 } from '@/lib/documentation/report-labels';
 import { fetchSitesForDailyReportForm, requireSiteAccess } from '@/lib/sites/access';
 import {
@@ -104,10 +103,7 @@ async function replaceChildRows(
   tenantId: string,
   dailyLogId: string,
   formData: FormData,
-  reportType: DailyLogReportType,
 ) {
-  const hourly = isHourlyWageRapport(reportType);
-
   await supabase.from('daily_log_work').delete().eq('daily_log_id', dailyLogId);
   await supabase.from('daily_log_worker_hours').delete().eq('daily_log_id', dailyLogId);
   await supabase.from('equipment_hours').delete().eq('daily_log_id', dailyLogId);
@@ -157,8 +153,6 @@ async function replaceChildRows(
     );
     if (error) throw new Error(error.message);
   }
-
-  if (!hourly) return;
 
   const resources = parseResourceRows(formData);
   if (resources.length > 0) {
@@ -370,19 +364,8 @@ async function saveDailyReportOrThrow(formData: FormData) {
       .eq('id', existingLogId);
     if (error) throw new Error(error.message);
 
-    await replaceChildRows(supabase, tenantId, existingLogId, formData, reportType);
-    if (isHourlyWageRapport(reportType)) {
-      await saveSignatures(supabase, tenantId, siteId, existingLogId, formData);
-    } else {
-      const { data: existingSignatures } = await supabase
-        .from('daily_log_signatures')
-        .select('id, file_url')
-        .eq('daily_log_id', existingLogId);
-      for (const signature of existingSignatures ?? []) {
-        if (signature.file_url) await deletePrivateFile(tenantId, 'daily-photos', signature.file_url);
-        await supabase.from('daily_log_signatures').delete().eq('id', signature.id);
-      }
-    }
+    await replaceChildRows(supabase, tenantId, existingLogId, formData);
+    await saveSignatures(supabase, tenantId, siteId, existingLogId, formData);
 
     for (const photoId of removedPhotoIds) {
       const { data: photo } = await supabase
@@ -425,10 +408,8 @@ async function saveDailyReportOrThrow(formData: FormData) {
     if (error || !log) throw new Error(error?.message ?? 'Fehler beim Speichern');
     logId = log.id;
 
-    await replaceChildRows(supabase, tenantId, log.id, formData, reportType);
-    if (isHourlyWageRapport(reportType)) {
-      await saveSignatures(supabase, tenantId, siteId, log.id, formData);
-    }
+    await replaceChildRows(supabase, tenantId, log.id, formData);
+    await saveSignatures(supabase, tenantId, siteId, log.id, formData);
   }
 
   if (!logId) throw new Error('Tageseintrag konnte nicht gespeichert werden');

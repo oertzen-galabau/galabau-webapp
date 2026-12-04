@@ -49,10 +49,13 @@ import {
 import type { SchedulePlanData } from '@/lib/schedule/load-plan-data';
 import { reorderEntryIds, sortScheduleEntriesForDisplay } from '@/lib/schedule/entry-sort';
 import {
+  isScheduleCopySourceDayAllowed,
+  scheduleCopySourceDayBounds,
+} from '@/lib/schedule/copy-day-source';
+import {
   addDays,
   formatGermanDate,
   mondayOfWeek,
-  previousWorkday,
   SCHEDULE_DEFAULT_VISIBLE_DAYS,
   SCHEDULE_WEEKEND_START_INDEX,
   todayIsoInBerlin,
@@ -309,8 +312,7 @@ export function SchedulePlanningClient({
   const [printDayDialogOpen, setPrintDayDialogOpen] = useState(false);
   const [printDayDate, setPrintDayDate] = useState(selectedDay);
   const [copyDayDialogOpen, setCopyDayDialogOpen] = useState(false);
-  const [copySourceDay, setCopySourceDay] = useState(() => previousWorkday(selectedDay));
-  const [copyTargetDay, setCopyTargetDay] = useState(selectedDay);
+  const [copySourceDay, setCopySourceDay] = useState(() => addDays(selectedDay, -1));
   const [actionError, setActionError] = useState<string | null>(null);
   const [now, setNow] = useState(() => new Date());
   const [weekendExpanded, setWeekendExpanded] = useState(false);
@@ -330,6 +332,10 @@ export function SchedulePlanningClient({
   const sites = plan.sites as Pick<Site, 'id' | 'name'>[];
   const employees = plan.employees as SchedulePlanData['employees'];
   const workAreas = plan.workAreas;
+  const copySourceBounds = useMemo(
+    () => scheduleCopySourceDayBounds(selectedDay),
+    [selectedDay],
+  );
 
   const visibleDayCount = weekendExpanded ? plan.weekDays.length : SCHEDULE_DEFAULT_VISIBLE_DAYS;
 
@@ -785,13 +791,12 @@ export function SchedulePlanningClient({
                     className="secondary-button secondary-button--compact"
                     disabled={pending}
                     onClick={() => {
-                      setCopyTargetDay(selectedDay);
-                      setCopySourceDay(previousWorkday(selectedDay));
+                      setCopySourceDay(addDays(selectedDay, -1));
                       setActionError(null);
                       setCopyDayDialogOpen(true);
                     }}
                   >
-                    Tag kopieren
+                    Vortag kopieren
                   </button>
                 ) : null}
               </div>
@@ -1065,7 +1070,8 @@ export function SchedulePlanningClient({
         <AppDialog
           open={copyDayDialogOpen}
           onClose={() => setCopyDayDialogOpen(false)}
-          title="Einsatzplan kopieren"
+          title="Vortag kopieren"
+          subtitle={`Ziel: ${formatGermanWeekdayDate(selectedDay)}`}
           footer={
             <div className="dialog-actions">
               <button
@@ -1080,7 +1086,7 @@ export function SchedulePlanningClient({
                 type="button"
                 className="primary-button primary-button--compact"
                 disabled={
-                  pending || !copySourceDay || !copyTargetDay || copySourceDay === copyTargetDay
+                  pending || !isScheduleCopySourceDayAllowed(copySourceDay, selectedDay)
                 }
                 onClick={() =>
                   startTransition(async () => {
@@ -1088,7 +1094,7 @@ export function SchedulePlanningClient({
                     try {
                       const fd = new FormData();
                       fd.set('source_day', copySourceDay);
-                      fd.set('target_day', copyTargetDay);
+                      fd.set('target_day', selectedDay);
                       await copyScheduleDay(fd);
                       setCopyDayDialogOpen(false);
                       router.refresh();
@@ -1108,34 +1114,23 @@ export function SchedulePlanningClient({
           }
         >
           <p className="muted" style={{ margin: '0 0 12px' }}>
-            z. B. Freitag auf Montag — Einsätze vom Quelltag werden auf den Zieltag übernommen.
+            Wählen Sie einen Tag aus den letzten 7 Tagen vor dem Zieltag. Einsätze vom Quelltag werden auf
+            den angezeigten Tag übernommen.
           </p>
-          <div className="schedule-copy-day-fields">
-            <label className="schedule-print-day-field">
-              Von (Quelltag)
-              <input
-                type="date"
-                value={copySourceDay}
-                onChange={(e) => setCopySourceDay(e.target.value)}
-                disabled={pending}
-              />
-              <span className="muted schedule-copy-day-hint">
-                {copySourceDay ? formatGermanWeekdayDate(copySourceDay) : '—'}
-              </span>
-            </label>
-            <label className="schedule-print-day-field">
-              Nach (Zieltag)
-              <input
-                type="date"
-                value={copyTargetDay}
-                onChange={(e) => setCopyTargetDay(e.target.value)}
-                disabled={pending}
-              />
-              <span className="muted schedule-copy-day-hint">
-                {copyTargetDay ? formatGermanWeekdayDate(copyTargetDay) : '—'}
-              </span>
-            </label>
-          </div>
+          <label className="schedule-print-day-field">
+            Quelltag
+            <input
+              type="date"
+              value={copySourceDay}
+              min={copySourceBounds.min}
+              max={copySourceBounds.max}
+              onChange={(e) => setCopySourceDay(e.target.value)}
+              disabled={pending}
+            />
+            <span className="muted schedule-copy-day-hint">
+              {copySourceDay ? formatGermanWeekdayDate(copySourceDay) : '—'}
+            </span>
+          </label>
           {actionError && copyDayDialogOpen ? (
             <p className="form-error" role="alert" style={{ marginTop: 12 }}>
               {actionError}

@@ -28,6 +28,7 @@ import {
   plannedWorkTimesForDay,
   plannedWorkTimesForDayFromYear,
 } from '@/lib/annual-working-hours/planned-pauses';
+import { assertScheduleCopySourceDayAllowed } from '@/lib/schedule/copy-day-source';
 import { addDays, mondayOfWeek } from '@/lib/schedule/week';
 import { todayWorkDate } from '@/lib/time-tracking/work-day';
 import { createClient } from '@/lib/supabase/server';
@@ -656,12 +657,9 @@ export async function copyScheduleDay(formData: FormData) {
   const supabase = await createClient();
 
   const targetDay = String(formData.get('target_day') ?? '').trim();
-  const sourceDay = String(formData.get('source_day') ?? '').trim();
   if (!targetDay) throw new Error('Zieltag fehlt');
-  if (!sourceDay) throw new Error('Quelltag fehlt');
-  if (sourceDay === targetDay) {
-    throw new Error('Quell- und Zieltag müssen unterschiedlich sein');
-  }
+  const sourceDay = String(formData.get('source_day') ?? addDays(targetDay, -1)).trim();
+  assertScheduleCopySourceDayAllowed(sourceDay, targetDay);
 
   const { data: sourceEntries } = await supabase
     .from('schedule_entries')

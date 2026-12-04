@@ -43,6 +43,7 @@ export default async function UrlaubTeamCalendarPage({ searchParams }: PageProps
       <LeaveTeamCalendarClient
         data={data}
         canRequest={canRequest}
+        canApprove={canReview}
         viewer={{
           userId: ctx.userId,
           canSeeOthersLeaveReason,

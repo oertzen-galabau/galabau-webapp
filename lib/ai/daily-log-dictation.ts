@@ -208,9 +208,9 @@ export function buildStructureSystemPrompt(reportType: DailyLogReportType, hints
     base.push(
       'Berichtsart: Tagesbericht.',
       'workers: nur Personen der eigenen Firma mit Name und Stunden (vor Ort am Tag).',
-      'resources und subcontractors müssen leere Arrays [] bleiben.',
+      'resources: Maschinen oder Material mit Name, optional Menge/Einheit oder Betriebsstunden (hours).',
+      'subcontractors: Fremdfirmen mit company_name, work_description (Tätigkeit der Firma) und workers (Name + Stunden der Subunternehmer-Mitarbeiter).',
       'work_items und notes wie gewohnt füllen.',
-      'Fremdfirmen und Maschinen-Material nur in notes zusammenfassen, nicht in resources/subcontractors.',
     );
   }
 
@@ -407,8 +407,6 @@ export async function extractDailyLogFromAudio(
   const { text, language } = await transcribeAudio(apiKey, file, whisperHint);
   const structured = await structureTranscript(apiKey, text, reportType, hints);
 
-  const hourly = isHourlyWageRapport(reportType);
-
   const workers = (structured.workers ?? [])
     .map((worker) => {
       const name = worker.name?.trim();
@@ -425,50 +423,46 @@ export async function extractDailyLogFromAudio(
     })
     .filter((entry): entry is DictationWorkerDraft => entry !== null);
 
-  const resources = hourly
-    ? (structured.resources ?? [])
-        .map((item) => {
-          const name = item.name?.trim();
-          if (!name) return null;
+  const resources = (structured.resources ?? [])
+    .map((item) => {
+      const name = item.name?.trim();
+      if (!name) return null;
+      return {
+        name,
+        quantity: typeof item.quantity === 'number' && Number.isFinite(item.quantity) ? item.quantity : null,
+        unit: item.unit?.trim() || null,
+        hours: typeof item.hours === 'number' && Number.isFinite(item.hours) ? item.hours : null,
+      };
+    })
+    .filter((entry): entry is DictationResourceDraft => entry !== null);
+
+  const subcontractorsDraft = (structured.subcontractors ?? [])
+    .map((group) => {
+      const companyName = group.company_name?.trim();
+      if (!companyName) return null;
+      const match = matchSubcontractorPartner(companyName, subcontractors);
+      const partner = match.partnerId ? subcontractors.find((p) => p.id === match.partnerId) : null;
+      const resolvedName = partner?.name.trim() || companyName;
+      const workersList = (group.workers ?? [])
+        .map((w) => {
+          const workerName = w.worker_name?.trim();
+          if (!workerName) return null;
           return {
-            name,
-            quantity: typeof item.quantity === 'number' && Number.isFinite(item.quantity) ? item.quantity : null,
-            unit: item.unit?.trim() || null,
-            hours: typeof item.hours === 'number' && Number.isFinite(item.hours) ? item.hours : null,
+            workerName,
+            hours: Number.isFinite(w.hours) ? w.hours : 0,
           };
         })
-        .filter((entry): entry is DictationResourceDraft => entry !== null)
-    : [];
+        .filter((entry): entry is DictationSubcontractorWorkerDraft => entry !== null);
 
-  const subcontractorsDraft = hourly
-    ? (structured.subcontractors ?? [])
-        .map((group) => {
-          const companyName = group.company_name?.trim();
-          if (!companyName) return null;
-          const match = matchSubcontractorPartner(companyName, subcontractors);
-          const partner = match.partnerId ? subcontractors.find((p) => p.id === match.partnerId) : null;
-          const resolvedName = partner?.name.trim() || companyName;
-          const workersList = (group.workers ?? [])
-            .map((w) => {
-              const workerName = w.worker_name?.trim();
-              if (!workerName) return null;
-              return {
-                workerName,
-                hours: Number.isFinite(w.hours) ? w.hours : 0,
-              };
-            })
-            .filter((entry): entry is DictationSubcontractorWorkerDraft => entry !== null);
-
-          return {
-            companyName: resolvedName,
-            workDescription: group.work_description?.trim() || null,
-            matchedPartnerId: match.partnerId,
-            matchConfidence: match.confidence,
-            workers: workersList.length > 0 ? workersList : [{ workerName: '', hours: 0 }],
-          };
-        })
-        .filter((entry): entry is DictationSubcontractorDraft => entry !== null)
-    : [];
+      return {
+        companyName: resolvedName,
+        workDescription: group.work_description?.trim() || null,
+        matchedPartnerId: match.partnerId,
+        matchConfidence: match.confidence,
+        workers: workersList.length > 0 ? workersList : [{ workerName: '', hours: 0 }],
+      };
+    })
+    .filter((entry): entry is DictationSubcontractorDraft => entry !== null);
 
   return {
     reportType,
