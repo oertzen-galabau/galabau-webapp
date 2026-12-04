@@ -10,10 +10,17 @@ import { equipmentScheduleLabel } from '@/lib/equipment/labels';
 import { sortEquipmentByType } from '@/lib/equipment/type-display';
 import { leaderCodeForProfile } from '@/lib/schedule/leader-code';
 import { isWeekFullyPublished } from '@/lib/schedule/day-publication';
+import { loadAnnualWorkingHoursMonths } from '@/lib/annual-working-hours/load';
+import {
+  plannedPausesByDays,
+  type PlannedPause,
+} from '@/lib/annual-working-hours/planned-pauses';
 import { sortEquipmentCatalogByType } from '@/lib/schedule/sort-equipment-catalog';
 import { addDays, mondayOfWeek, weekDaysFromMonday } from '@/lib/schedule/week';
 import { todayWorkDate } from '@/lib/time-tracking/work-day';
 import type { Profile, ScheduleEntry, Site, TenantWorkArea } from '@/lib/types/database';
+
+export type { PlannedPause };
 
 export type ScheduleMemberRow = {
   user_id: string;
@@ -74,6 +81,8 @@ export type SchedulePlanData = {
   scheduleConflicts: ReturnType<typeof findTimeConflicts>;
   /** Kürzel (Initialen) des Bauleiters pro Baustelle */
   siteManagerLeaderBySiteId: Record<string, string>;
+  /** Mandanten-Pausen aus Jahresarbeitszeiten pro Tag der angezeigten Woche */
+  plannedPausesByDay: Record<string, PlannedPause[]>;
 };
 
 function normalizeTime(t: string): string {
@@ -90,6 +99,16 @@ export async function loadSchedulePlanData(
   );
   const weekEnd = addDays(weekStart, 6);
   const weekDays = weekDaysFromMonday(weekStart);
+
+  const yearsInWeek = [...new Set(weekDays.map((d) => Number(d.slice(0, 4))))].filter(Number.isFinite);
+  const monthsByYear = new Map<number, Awaited<ReturnType<typeof loadAnnualWorkingHoursMonths>>>();
+  await Promise.all(
+    yearsInWeek.map(async (year) => {
+      const months = await loadAnnualWorkingHoursMonths(supabase, tenantId, year);
+      monthsByYear.set(year, months);
+    }),
+  );
+  const plannedPausesByDay = plannedPausesByDays(weekDays, monthsByYear);
 
   const [
     { data: entriesRaw, error: entriesError },
@@ -413,6 +432,7 @@ export async function loadSchedulePlanData(
     equipmentConflicts,
     scheduleConflicts: [...timeConflicts, ...equipmentConflicts],
     siteManagerLeaderBySiteId,
+    plannedPausesByDay,
   };
 }
 

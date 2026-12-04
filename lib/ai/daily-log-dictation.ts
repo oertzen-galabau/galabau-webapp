@@ -207,9 +207,10 @@ export function buildStructureSystemPrompt(reportType: DailyLogReportType, hints
   } else {
     base.push(
       'Berichtsart: Tagesbericht.',
-      'workers, resources und subcontractors müssen leere Arrays [] bleiben.',
-      'Nur work_items und notes füllen.',
-      'Erwähnte Stunden, Maschinen oder Subunternehmer sinngemäß in notes zusammenfassen, nicht in anderen Feldern.',
+      'workers: nur Personen der eigenen Firma mit Name und Stunden (vor Ort am Tag).',
+      'resources und subcontractors müssen leere Arrays [] bleiben.',
+      'work_items und notes wie gewohnt füllen.',
+      'Fremdfirmen und Maschinen-Material nur in notes zusammenfassen, nicht in resources/subcontractors.',
     );
   }
 
@@ -408,23 +409,21 @@ export async function extractDailyLogFromAudio(
 
   const hourly = isHourlyWageRapport(reportType);
 
-  const workers = hourly
-    ? (structured.workers ?? [])
-        .map((worker) => {
-          const name = worker.name?.trim();
-          if (!name) return null;
-          const match = matchWorker(name, profiles);
-          const profile = match.userId ? profiles.find((p) => p.id === match.userId) : null;
-          return {
-            name: profile ? `${profile.first_name} ${profile.last_name}`.trim() : name,
-            jobTitle: worker.job_title?.trim() || profile?.job_title || null,
-            hours: Number.isFinite(worker.hours) ? worker.hours : 0,
-            matchedUserId: match.userId,
-            matchConfidence: match.confidence,
-          };
-        })
-        .filter((entry): entry is DictationWorkerDraft => entry !== null)
-    : [];
+  const workers = (structured.workers ?? [])
+    .map((worker) => {
+      const name = worker.name?.trim();
+      if (!name) return null;
+      const match = matchWorker(name, profiles);
+      const profile = match.userId ? profiles.find((p) => p.id === match.userId) : null;
+      return {
+        name: profile ? `${profile.first_name} ${profile.last_name}`.trim() : name,
+        jobTitle: worker.job_title?.trim() || profile?.job_title || null,
+        hours: Number.isFinite(worker.hours) ? worker.hours : 0,
+        matchedUserId: match.userId,
+        matchConfidence: match.confidence,
+      };
+    })
+    .filter((entry): entry is DictationWorkerDraft => entry !== null);
 
   const resources = hourly
     ? (structured.resources ?? [])

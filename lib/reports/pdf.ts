@@ -114,19 +114,17 @@ export async function buildReportPdf(input: ReportInput): Promise<Uint8Array> {
   drawLine(`Wetter: ${input.weather ?? '—'}`);
   y -= 8;
 
-  if (hourly) {
-    drawSubheading('Lohn / Mitarbeiter');
-    if (input.workers.length) {
-      for (const worker of input.workers) {
-        drawLine(`${worker.worker_name}${worker.job_title ? ` (${worker.job_title})` : ''} — ${worker.hours} Std.`);
-      }
-      const totalHours = input.workers.reduce((sum, worker) => sum + worker.hours, 0);
-      drawLine(`Gesamt: ${totalHours} Std.`);
-    } else {
-      drawLine('Keine Einträge');
+  drawSubheading('Lohn / Mitarbeiter');
+  if (input.workers.length) {
+    for (const worker of input.workers) {
+      drawLine(`${worker.worker_name}${worker.job_title ? ` (${worker.job_title})` : ''} — ${worker.hours} Std.`);
     }
-    y -= 8;
+    const totalHours = input.workers.reduce((sum, worker) => sum + worker.hours, 0);
+    drawLine(`Gesamt: ${totalHours} Std.`);
+  } else {
+    drawLine('Keine Einträge');
   }
+  y -= 8;
 
   drawSubheading(hourly ? 'Bezeichnung der Leistung' : 'Tätigkeiten / Leistung');
   if (input.workItems.length) {

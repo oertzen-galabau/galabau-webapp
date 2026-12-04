@@ -28,6 +28,11 @@ export const SETTINGS_TABS = [
     permission: 'settings.time_tracking' as PermissionKey,
   },
   {
+    id: 'jahresarbeitszeiten',
+    label: 'Jahresarbeitszeiten',
+    permission: 'settings.annual_working_hours' as PermissionKey,
+  },
+  {
     id: 'bestellbudget',
     label: 'Bestellbudget',
     permission: 'orders.manage_budget' as PermissionKey,

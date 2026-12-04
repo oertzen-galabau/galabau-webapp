@@ -72,6 +72,7 @@ function revalidateTimePaths() {
   revalidatePath('/app');
   revalidatePath('/app/zeiten');
   revalidatePath('/app/zeiten/freigabe');
+  revalidatePath('/app/nachrichten');
   revalidatePath('/app/baustellen', 'layout');
 }
 
@@ -284,9 +285,10 @@ async function assertWorkDateAllowed(
   userId: string,
   workDate: string,
   excludeEntryId?: string,
+  options?: { officeCorrection?: boolean },
 ) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(workDate)) throw new Error('Bitte ein gültiges Datum angeben.');
-  if (!isWithinEditableDateRange(workDate)) {
+  if (!options?.officeCorrection && !isWithinEditableDateRange(workDate)) {
     throw new Error(
       `Zeiten können nur für heute und die letzten ${EDITABLE_DAYS_BACK} Tage erfasst werden, nicht für die Zukunft.`,
     );
@@ -374,6 +376,13 @@ export async function updateTimeEntryAction(
   formData: FormData,
 ): Promise<TimeEntryFormState> {
   return wrapTimeEntryFormAction(updateTimeEntry, formData);
+}
+
+export async function officeUpdatePendingTimeEntryAction(
+  _prev: TimeEntryFormState | null,
+  formData: FormData,
+): Promise<TimeEntryFormState> {
+  return wrapTimeEntryFormAction(officeUpdatePendingTimeEntry, formData);
 }
 
 export async function saveTimeEntry(formData: FormData) {
@@ -547,6 +556,16 @@ export async function approveTimeEntry(formData: FormData) {
     segments,
   );
 
+  const { formatTimeEntryApprovedMessage, notifyTimeEntryEmployee } = await import(
+    '@/lib/time-tracking/office-change-notify'
+  );
+  await notifyTimeEntryEmployee(supabase, {
+    tenantId,
+    senderId: userId,
+    recipientId: entry.user_id,
+    body: formatTimeEntryApprovedMessage(entry.work_date),
+  });
+
   revalidateTimePaths();
 }
 
@@ -563,7 +582,7 @@ export async function rejectTimeEntry(formData: FormData) {
   const supabase = await createClient();
   const { data: entry, error: fetchError } = await supabase
     .from('time_entries')
-    .select('id, approval_status')
+    .select('id, approval_status, user_id, work_date')
     .eq('id', entryId)
     .eq('tenant_id', tenantId)
     .single();
@@ -580,6 +599,17 @@ export async function rejectTimeEntry(formData: FormData) {
     })
     .eq('id', entryId);
   if (error) throw new Error(error.message);
+
+  const { formatTimeEntryRejectedMessage, notifyTimeEntryEmployee } = await import(
+    '@/lib/time-tracking/office-change-notify'
+  );
+  await notifyTimeEntryEmployee(supabase, {
+    tenantId,
+    senderId: userId,
+    recipientId: entry.user_id,
+    body: formatTimeEntryRejectedMessage(entry.work_date, reason),
+  });
+
   revalidateTimePaths();
 }
 
@@ -643,6 +673,102 @@ export async function updateTimeEntry(formData: FormData) {
   if (error) throw timeEntryWriteError(error);
 
   await saveEntrySegments(supabase, tenantId, entryId, processed.segments);
+  revalidateTimePaths();
+}
+
+export async function officeUpdatePendingTimeEntry(formData: FormData) {
+  const ctx = await getActionContext();
+  requirePerm(ctx, 'zeiten.approve');
+  const { tenantId, userId: reviewerId } = ctx;
+
+  const entryId = formData.get('id') as string;
+  if (!entryId) throw new Error('Eintrag nicht gefunden.');
+
+  const supabase = await createClient();
+  const { data: existing, error: fetchError } = await supabase
+    .from('time_entries')
+    .select('*')
+    .eq('id', entryId)
+    .eq('tenant_id', tenantId)
+    .single();
+  if (fetchError || !existing) throw new Error(fetchError?.message ?? 'Eintrag nicht gefunden.');
+  if (existing.approval_status !== 'pending') {
+    throw new Error('Nur offene Freigaben können korrigiert werden.');
+  }
+
+  const {
+    buildTimeEntryCorrectionDiff,
+    formatTimeEntryCorrectedMessage,
+    notifyTimeEntryEmployee,
+    snapshotFromTimeEntry,
+  } = await import('@/lib/time-tracking/office-change-notify');
+  const beforeSnapshot = snapshotFromTimeEntry(existing);
+
+  const parsed = parseTimeEntryForm(formData);
+  const { segments, ...entryFields } = parsed;
+  if (entryFields.work_date !== existing.work_date) {
+    await assertWorkDateAllowed(
+      supabase,
+      tenantId,
+      existing.user_id,
+      entryFields.work_date,
+      entryId,
+      { officeCorrection: true },
+    );
+  }
+  entryFields.bad_weather_claimed = await sanitizeBadWeatherClaimed(
+    supabase,
+    tenantId,
+    entryFields.work_date,
+    entryFields.bad_weather_claimed,
+  );
+  const processed = await processTimeEntrySubmission(supabase, tenantId, {
+    ...entryFields,
+    segments,
+  });
+
+  const { error } = await supabase
+    .from('time_entries')
+    .update({
+      work_date: entryFields.work_date,
+      start_time: processed.start_time,
+      end_time: processed.end_time,
+      breakfast_start: processed.breakfast_start,
+      breakfast_end: processed.breakfast_end,
+      lunch_start: processed.lunch_start,
+      lunch_end: processed.lunch_end,
+      missing_breakfast_reason: processed.missing_breakfast_reason,
+      missing_lunch_reason: processed.missing_lunch_reason,
+      travel_minutes: processed.travel_minutes,
+      work_minutes: processed.work_minutes,
+      site_id: processed.site_id,
+      driver_trip: entryFields.driver_trip,
+      is_driver: entryFields.is_driver,
+      bad_weather_claimed: entryFields.bad_weather_claimed,
+      notes: entryFields.notes,
+    })
+    .eq('id', entryId);
+  if (error) throw timeEntryWriteError(error);
+
+  await saveEntrySegments(supabase, tenantId, entryId, processed.segments);
+
+  const afterSnapshot = snapshotFromTimeEntry({
+    work_date: entryFields.work_date,
+    start_time: processed.start_time,
+    end_time: processed.end_time,
+    work_minutes: processed.work_minutes,
+    notes: entryFields.notes,
+  });
+  const diffLines = buildTimeEntryCorrectionDiff(beforeSnapshot, afterSnapshot);
+  if (diffLines.length > 0) {
+    await notifyTimeEntryEmployee(supabase, {
+      tenantId,
+      senderId: reviewerId,
+      recipientId: existing.user_id,
+      body: formatTimeEntryCorrectedMessage(entryFields.work_date, diffLines),
+    });
+  }
+
   revalidateTimePaths();
 }
 

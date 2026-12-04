@@ -9,7 +9,12 @@ import {
 } from '@/lib/documentation/load-report-weather';
 import { formatSiteAddress, hasSiteAddress } from '@/lib/sites/format-address';
 import { useRouter } from 'next/navigation';
-import { listDailyReportFormSites, saveDailyReport, type DailyReportFormSiteOption } from '@/lib/actions/daily-report';
+import {
+  listDailyReportFormSites,
+  loadDailyReportWorkerPrefill,
+  saveDailyReport,
+  type DailyReportFormSiteOption,
+} from '@/lib/actions/daily-report';
 import { MAX_REPORT_PHOTO_UPLOAD_BYTES } from '@/lib/documentation/compress-report-photo';
 import type { DailyLogDictationDraft } from '@/lib/ai/daily-log-dictation';
 import { MIN_REPORT_PHOTOS, REPORT_UNIT_OPTIONS } from '@/lib/types/database';
@@ -229,6 +234,7 @@ export function DailyReportForm({
   const [weatherReloadNonce, setWeatherReloadNonce] = useState(0);
   const [geoLocationLabel, setGeoLocationLabel] = useState<string | null>(null);
   const weatherTouchedRef = useRef(Boolean(initial?.weather?.trim()));
+  const workersTouchedRef = useRef(Boolean(initial?.workers?.length));
   const [notes, setNotes] = useState(initial?.notes ?? '');
   const [dictationTranscript, setDictationTranscript] = useState(initial?.dictationTranscript ?? '');
   const [dictationExtraction, setDictationExtraction] = useState(
@@ -379,6 +385,32 @@ export function DailyReportForm({
     };
   }, [selectedSite, logDate, gpsEnabled, initial?.dailyLogId, initial?.weather, initial?.siteId, initial?.logDate, weatherReloadNonce]);
 
+  useEffect(() => {
+    if (initial?.dailyLogId) return;
+    if (workersTouchedRef.current) return;
+    if (!siteId || !logDate) return;
+
+    let cancelled = false;
+    void loadDailyReportWorkerPrefill(siteId, logDate).then((rows) => {
+      if (cancelled || workersTouchedRef.current) return;
+      if (rows.length === 0) return;
+      setWorkers(
+        rows.map((row) =>
+          createWorkerRow({
+            userId: row.userId,
+            workerName: row.workerName,
+            jobTitle: row.jobTitle ?? '',
+            hours: String(row.hours),
+          }),
+        ),
+      );
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [siteId, logDate, initial?.dailyLogId]);
+
   function reloadWeatherTemplate() {
     weatherTouchedRef.current = false;
     setWeatherReloadNonce((value) => value + 1);
@@ -399,7 +431,8 @@ export function DailyReportForm({
     setDictationExtraction(JSON.stringify(draft));
     if (draft.notes) setNotes((current) => (current ? `${current}\n${draft.notes}` : draft.notes ?? ''));
 
-    if (draftHourly && draft.workers.length > 0) {
+    if (draft.workers.length > 0) {
+      workersTouchedRef.current = true;
       setWorkers(
         draft.workers.map((worker) =>
           createWorkerRow({
@@ -455,9 +488,7 @@ export function DailyReportForm({
       );
     }
 
-    const lowWorkerMatches = draftHourly
-      ? draft.workers.filter((worker) => worker.matchConfidence === 'low').length
-      : 0;
+    const lowWorkerMatches = draft.workers.filter((worker) => worker.matchConfidence === 'low').length;
     const lowPartnerMatches = draftHourly
       ? draft.subcontractors.filter((group) => group.matchConfidence === 'low').length
       : 0;
@@ -476,6 +507,7 @@ export function DailyReportForm({
   }
 
   function handleWorkerSelect(rowId: number, userId: string) {
+    workersTouchedRef.current = true;
     const employee = employeeById.get(userId);
     setWorkers((current) =>
       current.map((row) =>
@@ -680,7 +712,6 @@ export function DailyReportForm({
         </div>
       </section>
 
-      {hourlyRapport && (
       <section className="input-form-section">
         <h3 className="input-form-section-title">Lohn / Mitarbeiter</h3>
         <div className="input-form-work-equipment-rows">
@@ -705,11 +736,12 @@ export function DailyReportForm({
                   <input
                     name="worker_name[]"
                     value={row.workerName}
-                    onChange={(event) =>
+                    onChange={(event) => {
+                      workersTouchedRef.current = true;
                       setWorkers((current) =>
                         current.map((entry) => (entry.id === row.id ? { ...entry, workerName: event.target.value } : entry)),
-                      )
-                    }
+                      );
+                    }}
                     placeholder="Name"
                     required={!row.userId}
                   />
@@ -719,11 +751,12 @@ export function DailyReportForm({
                   <input
                     name="worker_job_title[]"
                     value={row.jobTitle}
-                    onChange={(event) =>
+                    onChange={(event) => {
+                      workersTouchedRef.current = true;
                       setWorkers((current) =>
                         current.map((entry) => (entry.id === row.id ? { ...entry, jobTitle: event.target.value } : entry)),
-                      )
-                    }
+                      );
+                    }}
                     placeholder="z.B. Vorarbeiter"
                   />
                 </label>
@@ -736,27 +769,39 @@ export function DailyReportForm({
                     inputMode="decimal"
                     name="worker_hours_row[]"
                     value={row.hours}
-                    onChange={(event) =>
+                    onChange={(event) => {
+                      workersTouchedRef.current = true;
                       setWorkers((current) =>
                         current.map((entry) => (entry.id === row.id ? { ...entry, hours: event.target.value } : entry)),
-                      )
-                    }
+                      );
+                    }}
                   />
                 </label>
               </div>
               <div className="input-form-work-equipment-actions">
-                <button type="button" className="input-form-row-action input-form-row-action--add" onClick={() => setWorkers((current) => {
-                  const next = [...current];
-                  next.splice(index + 1, 0, createWorkerRow());
-                  return next;
-                })} aria-label="Zeile hinzufügen">
+                <button
+                  type="button"
+                  className="input-form-row-action input-form-row-action--add"
+                  onClick={() => {
+                    workersTouchedRef.current = true;
+                    setWorkers((current) => {
+                      const next = [...current];
+                      next.splice(index + 1, 0, createWorkerRow());
+                      return next;
+                    });
+                  }}
+                  aria-label="Zeile hinzufügen"
+                >
                   <Plus size={20} strokeWidth={2.5} />
                 </button>
                 <button
                   type="button"
                   className="input-form-row-action input-form-row-action--remove"
                   disabled={workers.length <= 1}
-                  onClick={() => setWorkers((current) => (current.length <= 1 ? current : current.filter((entry) => entry.id !== row.id)))}
+                  onClick={() => {
+                    workersTouchedRef.current = true;
+                    setWorkers((current) => (current.length <= 1 ? current : current.filter((entry) => entry.id !== row.id)));
+                  }}
                   aria-label="Zeile entfernen"
                 >
                   <Trash2 size={18} />
@@ -766,7 +811,6 @@ export function DailyReportForm({
           ))}
         </div>
       </section>
-      )}
 
       <section className="input-form-section">
         <h3 className="input-form-section-title">

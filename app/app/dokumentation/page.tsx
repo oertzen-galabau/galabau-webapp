@@ -52,6 +52,8 @@ export default async function DokumentationPage({ searchParams }: PageProps) {
   const listArtFilter = artFilter === 'daily_report' || artFilter === 'hourly_wage_rapport' ? artFilter : null;
   const canManage = hasDocManage || foremanDutyToday;
   const canDictate = canAccess(ctx, 'documentation.dictate');
+  const canViewSubBilling =
+    canAccess(ctx, 'documentation.settle_subcontractors') || canAccess(ctx, 'documentation.manage');
   const dictationConfigured = isDictationConfigured();
   const reportLabels = tenantReportLabelsFromTenant(ctx.tenant);
 
@@ -360,6 +362,7 @@ export default async function DokumentationPage({ searchParams }: PageProps) {
         worker_name: entry.worker_name as string | null,
         group_key: entry.group_key as string | null,
         hours: entry.hours,
+        billed_at: entry.billed_at as string | null,
         deleted_at: entry.deleted_at,
         deleter: entry.deleted_by ? deleterById.get(entry.deleted_by) ?? null : null,
       })),
@@ -389,6 +392,11 @@ export default async function DokumentationPage({ searchParams }: PageProps) {
           <h1>Baustellendokumentation</h1>
           <p>Tagesberichte und Std.-Lohn-Rapporte digital erfassen – mit optionaler Diktierfunktion und Pflichtfotos.</p>
         </div>
+        {canViewSubBilling && (
+          <Link href="/app/dokumentation/subunternehmer" className="table-action-link">
+            Subunternehmer abrechnen
+          </Link>
+        )}
       </div>
 
       {canManage && (

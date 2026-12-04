@@ -1,16 +1,33 @@
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/server';
 import { canAccess, requireTenantMember } from '@/lib/auth/session';
+import {
+  aggregatePayrollBookingsForMonth,
+  formatBookingQuantity,
+  type AggregatedMonthBookingRow,
+  type PayrollBookingDbRow,
+} from '@/lib/payroll/aggregate-month-bookings';
 
-type BookingRow = {
-  user_id: string;
-  booking_code: string;
-  unit: string;
-  total: number;
-  first_name: string;
-  last_name: string;
-  label: string;
-};
+function groupByUser(rows: AggregatedMonthBookingRow[]) {
+  const groups = new Map<string, AggregatedMonthBookingRow[]>();
+  for (const row of rows) {
+    const list = groups.get(row.user_id) ?? [];
+    list.push(row);
+    groups.set(row.user_id, list);
+  }
+  return [...groups.entries()].sort((a, b) => {
+    const rowA = a[1][0];
+    const rowB = b[1][0];
+    const nameA = `${rowA.last_name}${rowA.first_name}`;
+    const nameB = `${rowB.last_name}${rowB.first_name}`;
+    return nameA.localeCompare(nameB, 'de');
+  });
+}
+
+function bookingsPdfHref(month: string, userId: string) {
+  const params = new URLSearchParams({ month, user_id: userId });
+  return `/api/zeiten/bookings/pdf?${params.toString()}`;
+}
 
 export default async function BuchungenPage({
   searchParams,
@@ -50,41 +67,11 @@ export default async function BuchungenPage({
 
   const codeLabels = Object.fromEntries((codes ?? []).map((c) => [c.code, c.label]));
 
-  const aggregated = new Map<string, BookingRow>();
-  for (const b of bookings ?? []) {
-    const profileRaw = b.profiles;
-    const profile = (Array.isArray(profileRaw) ? profileRaw[0] : profileRaw) as
-      | { first_name: string; last_name: string }
-      | null
-      | undefined;
-    const key = `${b.user_id}:${b.booking_code}:${b.unit}`;
-    const existing = aggregated.get(key);
-    const qty = Number(b.quantity);
-    if (existing) {
-      existing.total += qty;
-    } else {
-      aggregated.set(key, {
-        user_id: b.user_id,
-        booking_code: b.booking_code,
-        unit: b.unit,
-        total: qty,
-        first_name: profile?.first_name ?? '—',
-        last_name: profile?.last_name ?? '',
-        label: codeLabels[b.booking_code] ?? b.booking_code,
-      });
-    }
-  }
-
-  const rows = [...aggregated.values()].sort((a, b) => {
-    const nameA = `${a.last_name}${a.first_name}`;
-    const nameB = `${b.last_name}${b.first_name}`;
-    if (nameA !== nameB) return nameA.localeCompare(nameB);
-    return a.booking_code.localeCompare(b.booking_code);
-  });
-
-  function formatQty(total: number, unit: string) {
-    return unit === 'eur' ? `${total.toFixed(2)} €` : `${total.toFixed(2)} Std.`;
-  }
+  const rows = aggregatePayrollBookingsForMonth(
+    (bookings ?? []) as PayrollBookingDbRow[],
+    codeLabels,
+  );
+  const groups = groupByUser(rows);
 
   const prevMonth = new Date(`${month}-01`);
   prevMonth.setMonth(prevMonth.getMonth() - 1);
@@ -93,6 +80,8 @@ export default async function BuchungenPage({
   const prevStr = prevMonth.toISOString().slice(0, 7);
   const nextStr = nextMonth.toISOString().slice(0, 7);
 
+  const selfPdfHref = bookingsPdfHref(month, ctx.userId);
+
   return (
     <>
       <div className="page-heading">
@@ -100,7 +89,14 @@ export default async function BuchungenPage({
           <h1>Buchungsübersicht</h1>
           <p>Monat: {month}</p>
         </div>
-        <Link href="/app/zeiten" className="text-button">← Zeiten</Link>
+        <div className="inline-actions">
+          {!canViewAll ? (
+            <a href={selfPdfHref} className="secondary-button" download>
+              PDF
+            </a>
+          ) : null}
+          <Link href="/app/zeiten" className="text-button">← Zeiten</Link>
+        </div>
       </div>
 
       <div className="inline-actions" style={{ marginBottom: 16 }}>
@@ -112,47 +108,59 @@ export default async function BuchungenPage({
         </Link>
       </div>
 
-      <section className="panel">
-        <h2>{canViewAll ? 'Alle Mitarbeiter' : 'Meine Buchungen'}</h2>
-        {bookingsError ? (
-          <p className="callout callout-warning" role="alert">
-            Buchungen konnten nicht geladen werden: {bookingsError.message}
-          </p>
-        ) : null}
-        {codesError ? (
-          <p className="callout callout-warning" role="alert">
-            Buchungscodes konnten nicht geladen werden: {codesError.message}
-          </p>
-        ) : null}
-        {rows.length > 0 ? (
-          <div className="data-table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  {canViewAll && <th>Mitarbeiter</th>}
-                  <th>Code</th>
-                  <th>Bezeichnung</th>
-                  <th>Summe</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row) => (
-                  <tr key={`${row.user_id}-${row.booking_code}-${row.unit}`}>
-                    {canViewAll && (
-                      <td>{row.first_name} {row.last_name}</td>
-                    )}
-                    <td>{row.booking_code}</td>
-                    <td>{row.label}</td>
-                    <td>{formatQty(row.total, row.unit)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
+      {bookingsError ? (
+        <p className="callout callout-warning" role="alert">
+          Buchungen konnten nicht geladen werden: {bookingsError.message}
+        </p>
+      ) : null}
+      {codesError ? (
+        <p className="callout callout-warning" role="alert">
+          Buchungscodes konnten nicht geladen werden: {codesError.message}
+        </p>
+      ) : null}
+
+      {groups.length === 0 && !bookingsError ? (
+        <section className="panel">
           <p className="muted">Keine Buchungen für diesen Monat.</p>
-        )}
-      </section>
+        </section>
+      ) : null}
+
+      {groups.map(([userId, userRows]) => {
+        const head = userRows[0];
+        const name = `${head.first_name} ${head.last_name}`.trim();
+        return (
+          <section key={userId} className="panel" style={{ marginBottom: 16 }}>
+            <div className="panel-heading-row" style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
+              <h2 style={{ margin: 0 }}>{canViewAll ? name : 'Meine Buchungen'}</h2>
+              {canViewAll ? (
+                <a href={bookingsPdfHref(month, userId)} className="secondary-button" download>
+                  PDF
+                </a>
+              ) : null}
+            </div>
+            <div className="data-table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Code</th>
+                    <th>Bezeichnung</th>
+                    <th>Summe</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {userRows.map((row) => (
+                    <tr key={`${row.user_id}-${row.booking_code}-${row.unit}`}>
+                      <td>{row.booking_code}</td>
+                      <td>{row.label}</td>
+                      <td>{formatBookingQuantity(row.total, row.unit)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        );
+      })}
     </>
   );
 }

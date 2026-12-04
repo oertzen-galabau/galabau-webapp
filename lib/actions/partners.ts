@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { isRedirectError } from 'next/dist/client/components/redirect-error';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { canAccess, getActionContext } from '@/lib/auth/session';
@@ -8,6 +9,9 @@ import type { BusinessPartnerKind } from '@/lib/types/database';
 import { decodeSiteSupplierLinkValue } from '@/lib/partners/catalog';
 import { partnerKindFromTab, type PartnerTabId } from '@/lib/partners/kind';
 import { partnerSettingsListPath } from '@/lib/partners/paths';
+import { partnerWriteError } from '@/lib/partners/write-error';
+
+export type PartnerFormState = { error: string | null; ok?: boolean };
 
 function requirePartnerManage(ctx: Awaited<ReturnType<typeof getActionContext>>) {
   if (!canAccess(ctx, 'partners.manage')) throw new Error('Keine Berechtigung');
@@ -186,7 +190,7 @@ export async function createPartner(formData: FormData) {
     })
     .select('id')
     .single();
-  if (error) throw new Error(error.message);
+  if (error) throw partnerWriteError(error, kindRaw);
 
   if (fields.contact_person || fields.phone || fields.email) {
     const { error: contactError } = await supabase.from('tenant_business_partner_contacts').insert({
@@ -210,6 +214,22 @@ export async function createPartner(formData: FormData) {
   }
 }
 
+export async function createPartnerAction(
+  _prev: PartnerFormState,
+  formData: FormData,
+): Promise<PartnerFormState> {
+  try {
+    await createPartner(formData);
+    return { error: null, ok: true };
+  } catch (err) {
+    if (isRedirectError(err)) throw err;
+    return {
+      error: err instanceof Error ? err.message : 'Speichern fehlgeschlagen',
+      ok: false,
+    };
+  }
+}
+
 export async function updatePartner(formData: FormData) {
   const ctx = await getActionContext();
   requirePartnerManage(ctx);
@@ -230,7 +250,7 @@ export async function updatePartner(formData: FormData) {
     .eq('id', id)
     .eq('tenant_id', tenantId)
     .eq('kind', kindRaw);
-  if (error) throw new Error(error.message);
+  if (error) throw partnerWriteError(error, kindRaw);
 
   revalidatePartnerTab(kindRaw);
 }

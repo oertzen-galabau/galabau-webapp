@@ -3630,6 +3630,37 @@ a.site-doc-photo-title:hover { color: var(--brand); text-decoration: underline; 
 .data-table.time-overview-table td:nth-child(6) {
   min-width: 9rem;
 }
+.data-table.annual-hours-table {
+  min-width: max(100%, 1100px);
+}
+.annual-hours-time-input {
+  width: 5.5rem;
+  max-width: 100%;
+  font-size: var(--text-ui);
+  padding: 4px 6px;
+}
+.annual-hours-weekly-output {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.annual-hours-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px 16px;
+  margin: 0;
+}
+.annual-hours-summary-grid dt {
+  margin: 0;
+  font-size: var(--text-caption);
+  color: var(--text-soft);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.annual-hours-summary-grid dd {
+  margin: 4px 0 0;
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+}
 @media (max-width: 760px) {
   .time-overview-table-wrap .data-table-col--optional {
     display: table-cell;
@@ -4967,7 +4998,11 @@ a.site-doc-photo-title:hover { color: var(--brand); text-decoration: underline; 
   gap: 10px;
   margin: 0 0 14px;
   padding: 4px 0 12px;
+  /* Opak: verhindert Durchscheinen/Flackern beim Sticky-Scroll */
   background: var(--surface);
+  border-bottom: 1px solid transparent;
+  /* Eigenes Compositing-Layer stabilisiert Sticky auf Mobile-WebKit */
+  transform: translateZ(0);
 }
 .order-cart-search input {
   width: 100%;
@@ -5070,15 +5105,17 @@ a.site-doc-photo-title:hover { color: var(--brand); text-decoration: underline; 
 
 @media (max-width: 760px) {
   .order-cart-toolbar {
+    /* Unter dem sticky App-Header (61px); keine Negativ-Margins — die triggern Sticky-Jitter auf iOS */
     top: 61px;
-    margin: 0 -17px 14px;
-    padding: 8px 17px 12px;
+    margin: 0 0 14px;
+    padding: 8px 0 12px;
+    border-bottom-color: var(--line);
   }
+  /* Chips umbrechen statt horizontal scrollen in der Sticky-Bar (Nested-Scroll = Jitter) */
   .order-cart-chips {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    padding-bottom: 2px;
+    flex-wrap: wrap;
+    overflow: visible;
+    padding-bottom: 0;
   }
   .order-cart-chip { flex: none; min-height: 44px; }
   .order-cart-category > summary { min-height: 48px; padding: 12px 14px; }
@@ -5125,12 +5162,11 @@ a.site-doc-photo-title:hover { color: var(--brand); text-decoration: underline; 
   .order-cart-table td.oc-name input { width: 100%; max-width: none; min-height: 44px; }
 }
 
-/* Verhindert, dass breite Inhalte die ganze Seite horizontal aufweiten */
-.app-content { min-width: 0; max-width: 100%; }
+/* Verhindert, dass breite Inhalte die ganze Seite horizontal aufweiten.
+   Kein overflow-x: clip hier — das lässt position:sticky auf Mobile-WebKit zittern
+   (Sticky-Nachkommen in Clip-Containern, u. a. Bestell-Toolbar). */
+.app-content { min-width: 0; max-width: 100%; overflow-x: visible; }
 .app-content .panel { min-width: 0; max-width: 100%; }
-@media (max-width: 1080px) {
-  .app-content { overflow-x: clip; }
-}
 
 .schedule-page { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .schedule-page:has(.schedule-sites-bar) { gap: 6px; }
@@ -5587,6 +5623,13 @@ a.site-doc-photo-title:hover { color: var(--brand); text-decoration: underline; 
   border-bottom: 1px solid var(--line);
 }
 .schedule-week-col-head small { font-weight: 550; color: var(--text-soft); }
+.schedule-week-col-pauses {
+  display: block;
+  font-size: 10px;
+  line-height: 1.25;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
 .schedule-week-col-head-today {
   background: color-mix(in srgb, var(--brand) 10%, var(--surface-raised));
   box-shadow: inset 0 -3px 0 var(--brand);
@@ -5707,6 +5750,27 @@ a.site-doc-photo-title:hover { color: var(--brand); text-decoration: underline; 
   box-sizing: border-box;
   border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
   pointer-events: none;
+}
+.schedule-day-timeline-pause {
+  position: absolute;
+  left: 0;
+  right: 0;
+  box-sizing: border-box;
+  pointer-events: none;
+  z-index: 3;
+  border-top: 1px dashed color-mix(in srgb, var(--text-muted) 55%, transparent);
+  border-bottom: 1px dashed color-mix(in srgb, var(--text-muted) 55%, transparent);
+  background: color-mix(in srgb, var(--surface-muted) 92%, var(--brand) 8%);
+}
+.schedule-day-timeline-pause-label {
+  position: absolute;
+  left: 6px;
+  top: 2px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-muted);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
 }
 .schedule-day-timeline-now {
   position: absolute;

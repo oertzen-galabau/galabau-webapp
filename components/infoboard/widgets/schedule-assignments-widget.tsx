@@ -38,6 +38,9 @@ function ScheduleJobRow({ job }: { job: ScheduleRow }) {
             ))}
           </span>
         ) : null}
+        {job.recordedHoursLabel ? (
+          <small className="muted">Erfasst: {job.recordedHoursLabel}</small>
+        ) : null}
       </span>
       {job.teamLines.length > 0 ? (
         <span className="avatar-stack infoboard-schedule-avatar-stack" aria-hidden="true">

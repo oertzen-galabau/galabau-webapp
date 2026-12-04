@@ -9,7 +9,6 @@ import {
   saveEmployeeNote,
 } from '@/lib/actions/admin';
 import { formatCarryExpiryLabel } from '@/lib/leave/carry-over';
-import { updateLeaveStatus } from '@/lib/actions/employee';
 import { updateEmployeeClothingOrderBudget } from '@/lib/actions/orders';
 import { canAccess } from '@/lib/auth/session';
 import { LeaveBalanceMetrics } from '@/components/leave/leave-balance-metrics';
@@ -44,7 +43,6 @@ import { AppSelect } from '@/components/ui/app-select';
 import { EmployeeStammdatenForm } from '@/components/team/employee-stammdaten-form';
 import { LeaveRequestsTable } from '@/components/leave/leave-requests-table';
 import { LEAVE_STATUS_LABELS } from '@/lib/leave/request-editable';
-import { ApproveIconAction, RejectIconAction } from '@/components/ui/icon-action-button';
 import { EmployeeYearFilter } from '@/components/team/employee-year-filter';
 import { EmployeeOverviewFeedTabs } from '@/components/team/employee-overview-feed-tabs';
 import { ProfileSecuritySection } from '@/components/profile/profile-security-section';
@@ -545,25 +543,6 @@ function UrlaubTab({
             requests={leaveRequests}
             currentUserId={ctx.userId}
             canApprove={canApprove}
-            extraActions={
-              canApprove
-                ? (req) =>
-                    req.status === 'pending' ? (
-                      <>
-                        <form action={updateLeaveStatus}>
-                          <input type="hidden" name="id" value={req.id} />
-                          <input type="hidden" name="status" value="approved" />
-                          <ApproveIconAction type="submit" />
-                        </form>
-                        <form action={updateLeaveStatus}>
-                          <input type="hidden" name="id" value={req.id} />
-                          <input type="hidden" name="status" value="rejected" />
-                          <RejectIconAction type="submit" />
-                        </form>
-                      </>
-                    ) : null
-                : undefined
-            }
           />
         )}
       </section>

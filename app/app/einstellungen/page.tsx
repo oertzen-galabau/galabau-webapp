@@ -16,6 +16,9 @@ import { BusinessPartnersPanel } from '@/components/partners/business-partners-p
 import { isPartnerTab, type PartnerTabId } from '@/lib/partners/kind';
 import { isSettingsTab, visibleSettingsTabs, type SettingsTabId } from '@/lib/settings/tabs';
 import { TenantTimeTrackingForm } from '@/components/settings/tenant-time-tracking-form';
+import { TenantAnnualWorkingHoursForm } from '@/components/settings/tenant-annual-working-hours-form';
+import { listAnnualWorkingHoursYears, loadAnnualWorkingHoursMonths } from '@/lib/annual-working-hours/load';
+import type { MonthWorkingHoursInput } from '@/lib/annual-working-hours/types';
 import { TenantOrderBudgetForm } from '@/components/settings/tenant-order-budget-form';
 import { TenantReportLabelsForm } from '@/components/settings/tenant-report-labels-form';
 import { TenantBadWeatherAllowanceForm } from '@/components/settings/tenant-bad-weather-allowance-form';
@@ -39,11 +42,11 @@ function formatSettingsDate(iso: string): string {
 }
 
 type PageProps = {
-  searchParams: Promise<{ tab?: string; partners?: string }>;
+  searchParams: Promise<{ tab?: string; partners?: string; year?: string }>;
 };
 
 export default async function EinstellungenPage({ searchParams }: PageProps) {
-  const { tab: tabParam, partners: partnersParam } = await searchParams;
+  const { tab: tabParam, partners: partnersParam, year: yearParam } = await searchParams;
 
   const ctx = await requireTenantMember();
 
@@ -85,6 +88,9 @@ export default async function EinstellungenPage({ searchParams }: PageProps) {
   let tenantConfig = null;
   let defaultStartPassword: string | null = null;
   let timeTrackingRules: TenantTimeTrackingRules | null = null;
+  let annualWorkingHoursYear = new Date().getFullYear();
+  let annualWorkingHoursMonths: MonthWorkingHoursInput[] | null = null;
+  let annualWorkingHoursYears: number[] = [];
   let smtpSettings = null;
 
   if (activeTab === 'email' && canAccess(ctx, 'settings.smtp')) {
@@ -103,6 +109,19 @@ export default async function EinstellungenPage({ searchParams }: PageProps) {
 
   if (activeTab === 'zeiterfassung' && canAccess(ctx, 'settings.time_tracking')) {
     timeTrackingRules = await loadTenantTimeTrackingRules(supabase, tenantId);
+  }
+
+  if (activeTab === 'jahresarbeitszeiten' && canAccess(ctx, 'settings.annual_working_hours')) {
+    const parsedYear = Number(yearParam);
+    if (Number.isInteger(parsedYear) && parsedYear >= 2000 && parsedYear <= 2100) {
+      annualWorkingHoursYear = parsedYear;
+    }
+    const [months, years] = await Promise.all([
+      loadAnnualWorkingHoursMonths(supabase, tenantId, annualWorkingHoursYear),
+      listAnnualWorkingHoursYears(supabase, tenantId),
+    ]);
+    annualWorkingHoursMonths = months;
+    annualWorkingHoursYears = years;
   }
 
   if (activeTab === 'lohnregeln' && canAccess(ctx, 'settings.payroll_rules')) {
@@ -128,6 +147,8 @@ export default async function EinstellungenPage({ searchParams }: PageProps) {
               ? 'Lohnregeln und Buchungsnummern für die automatische Verbuchung.'
               : activeTab === 'zeiterfassung'
                 ? 'Regeln für erwartete Pausen und Pflichtbegründungen in der Zeiterfassung.'
+              : activeTab === 'jahresarbeitszeiten'
+                ? 'Monatliche Soll-Arbeitszeiten und automatische Jahresberechnung pro Kalenderjahr.'
               : activeTab === 'startpasswort'
                 ? 'Einheitliches Startpasswort für alle Mitarbeiter-Accounts verwalten.'
                 : activeTab === 'bestellbudget'
@@ -165,6 +186,15 @@ export default async function EinstellungenPage({ searchParams }: PageProps) {
 
       {activeTab === 'zeiterfassung' && timeTrackingRules ? (
         <TenantTimeTrackingForm rules={timeTrackingRules} />
+      ) : null}
+
+      {activeTab === 'jahresarbeitszeiten' && annualWorkingHoursMonths ? (
+        <TenantAnnualWorkingHoursForm
+          key={annualWorkingHoursYear}
+          year={annualWorkingHoursYear}
+          months={annualWorkingHoursMonths}
+          savedYears={annualWorkingHoursYears}
+        />
       ) : null}
 
       {activeTab === 'bestellbudget' && canAccess(ctx, 'orders.manage_budget') && tenant ? (

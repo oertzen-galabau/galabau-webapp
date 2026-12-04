@@ -179,6 +179,26 @@ export type TimeEntryInterval = {
   created_at: string;
 };
 
+export type TenantAnnualWorkingHoursMonth = {
+  work_start: string;
+  work_end_normal: string;
+  work_end_friday: string;
+  breakfast_start: string;
+  breakfast_end: string;
+  lunch_start: string;
+  lunch_end: string;
+  lunch2_start: string;
+  lunch2_end: string;
+};
+
+export type TenantAnnualWorkingHours = {
+  tenant_id: string;
+  year: number;
+  months: TenantAnnualWorkingHoursMonth[];
+  updated_at: string;
+  updated_by: string | null;
+};
+
 export type TenantTimeTrackingRules = {
   tenant_id: string;
   breakfast_enabled: boolean;
@@ -462,7 +482,11 @@ export type SubcontractorEntry = {
   partner_id: string | null;
   company_name: string;
   work_description: string | null;
+  worker_name: string | null;
+  group_key: string | null;
   hours: number | null;
+  billed_at: string | null;
+  billed_by: string | null;
   deleted_at: string | null;
   deleted_by: string | null;
   created_at: string;

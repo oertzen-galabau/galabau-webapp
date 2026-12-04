@@ -24,6 +24,14 @@ import {
   type DailyLogReportType,
 } from '@/lib/documentation/report-labels';
 import { fetchSitesForDailyReportForm, requireSiteAccess } from '@/lib/sites/access';
+import {
+  fetchWorkerPrefillForSiteDate,
+  type WorkerPrefillRow,
+} from '@/lib/documentation/load-worker-prefill';
+import {
+  matchSubcontractorBilledStatus,
+  type SubcontractorBilledSnapshot,
+} from '@/lib/documentation/subcontractor-billed-preserve';
 
 export type DailyReportFormSiteOption = {
   id: string;
@@ -55,6 +63,27 @@ export async function listDailyReportFormSites(logDate: string): Promise<DailyRe
     'id, name, client_name, address, street, zip_code, city, latitude, longitude',
   );
   return rows as DailyReportFormSiteOption[];
+}
+
+/** Mitarbeiter + Stunden für Tagesbericht/Rapport aus Einsatzplan und Zeiterfassung. */
+export async function loadDailyReportWorkerPrefill(
+  siteId: string,
+  logDate: string,
+): Promise<WorkerPrefillRow[]> {
+  const ctx = await getActionContext();
+  const trimmedSite = siteId.trim();
+  const trimmedDate = logDate.trim();
+  if (!trimmedSite) return [];
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmedDate)) throw new Error('Ungültiges Datum');
+
+  const supabase = await createClient();
+  const { requireCanManageDailyReportForSiteDate: requireManage } = await import(
+    '@/lib/documentation/report-access'
+  );
+  await requireManage(supabase, ctx, trimmedSite, trimmedDate, null);
+
+  if (!ctx.tenantId) return [];
+  return fetchWorkerPrefillForSiteDate(supabase, ctx.tenantId, trimmedSite, trimmedDate);
 }
 
 async function requireCanManageDailyReportForSiteDate(
@@ -98,8 +127,6 @@ async function replaceChildRows(
     if (error) throw new Error(error.message);
   }
 
-  if (!hourly) return;
-
   const workers = parseWorkerHoursRows(formData);
   if (workers.length > 0) {
     const userIds = workers.map((row) => row.userId).filter((id): id is string => Boolean(id));
@@ -131,6 +158,8 @@ async function replaceChildRows(
     if (error) throw new Error(error.message);
   }
 
+  if (!hourly) return;
+
   const resources = parseResourceRows(formData);
   if (resources.length > 0) {
     const { error } = await supabase.from('equipment_hours').insert(
@@ -146,6 +175,13 @@ async function replaceChildRows(
     if (error) throw new Error(error.message);
   }
 
+  const { data: previousSubRows } = await supabase
+    .from('subcontractor_entries')
+    .select('group_key, worker_name, company_name, partner_id, billed_at, billed_by')
+    .eq('daily_log_id', dailyLogId)
+    .is('deleted_at', null);
+  const billedSnapshots = (previousSubRows ?? []) as SubcontractorBilledSnapshot[];
+
   await supabase
     .from('subcontractor_entries')
     .delete()
@@ -160,6 +196,15 @@ async function replaceChildRows(
       row.companyName,
       'subcontractor',
     );
+    const preserved = matchSubcontractorBilledStatus(
+      {
+        groupKey: row.groupKey,
+        workerName: row.workerName,
+        companyName,
+        partnerId: resolvedPartnerId,
+      },
+      billedSnapshots,
+    );
     const { error } = await supabase.from('subcontractor_entries').insert({
       tenant_id: tenantId,
       daily_log_id: dailyLogId,
@@ -169,6 +214,9 @@ async function replaceChildRows(
       worker_name: row.workerName,
       group_key: row.groupKey,
       hours: row.hours,
+      ...(preserved?.billed_at
+        ? { billed_at: preserved.billed_at, billed_by: preserved.billed_by }
+        : {}),
     });
     if (error) throw new Error(error.message);
   }

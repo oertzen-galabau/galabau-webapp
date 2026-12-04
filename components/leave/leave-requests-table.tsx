@@ -1,9 +1,15 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
+import { updateLeaveStatus } from '@/lib/actions/employee';
 import { LeaveRequestForm } from '@/components/leave/leave-request-form';
 import { AppDialog } from '@/components/ui/app-dialogs';
-import { EditIconAction, TableIconActions } from '@/components/ui/icon-action-button';
+import {
+  ApproveIconAction,
+  EditIconAction,
+  RejectIconAction,
+  TableIconActions,
+} from '@/components/ui/icon-action-button';
 import { formatLeaveType } from '@/lib/leave/labels';
 import { canEditLeaveRequest, LEAVE_STATUS_LABELS } from '@/lib/leave/request-editable';
 import type { LeaveRequest } from '@/lib/types/database';
@@ -13,9 +19,9 @@ type Props = {
   requests: LeaveRequest[];
   currentUserId: string;
   canApprove: boolean;
+  /** Nur aus Client-Komponenten übergeben — Funktionen sind von Server Components aus nicht serialisierbar. */
   employeeName?: (req: LeaveRequest) => string;
   showNotes?: boolean;
-  extraActions?: (req: LeaveRequest) => ReactNode;
 };
 
 export function LeaveRequestsTable({
@@ -24,7 +30,6 @@ export function LeaveRequestsTable({
   canApprove,
   employeeName,
   showNotes = false,
-  extraActions,
 }: Props) {
   const [editing, setEditing] = useState<LeaveRequest | null>(null);
 
@@ -51,6 +56,7 @@ export function LeaveRequestsTable({
             {requests.map((req) => {
               const isOwner = req.user_id === currentUserId;
               const editable = canEditLeaveRequest(req, { isOwner, canApprove });
+              const showApproveActions = canApprove && req.status === 'pending';
               return (
                 <tr key={req.id}>
                   {employeeName && <td>{employeeName(req)}</td>}
@@ -72,12 +78,25 @@ export function LeaveRequestsTable({
                     </span>
                   </td>
                   <td className="data-table-actions">
-                    {(editable || extraActions) && (
+                    {(editable || showApproveActions) && (
                       <TableIconActions>
                         {editable && (
                           <EditIconAction type="button" onClick={() => setEditing(req)} />
                         )}
-                        {extraActions?.(req)}
+                        {showApproveActions && (
+                          <>
+                            <form action={updateLeaveStatus}>
+                              <input type="hidden" name="id" value={req.id} />
+                              <input type="hidden" name="status" value="approved" />
+                              <ApproveIconAction type="submit" />
+                            </form>
+                            <form action={updateLeaveStatus}>
+                              <input type="hidden" name="id" value={req.id} />
+                              <input type="hidden" name="status" value="rejected" />
+                              <RejectIconAction type="submit" />
+                            </form>
+                          </>
+                        )}
                       </TableIconActions>
                     )}
                   </td>

@@ -2,7 +2,9 @@
 
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { approveTimeEntry } from '@/lib/actions/employee';
+import { approveTimeEntry, officeUpdatePendingTimeEntryAction } from '@/lib/actions/employee';
+import { TimeEntrySaveForm } from '@/components/time-tracking/time-entry-save-form';
+import type { SiteOption } from '@/components/time-tracking/time-entry-timeline-fields';
 import {
   regenerateBookingsForEntry,
   saveManualBooking,
@@ -47,6 +49,9 @@ type Props = {
   planBadWeather?: boolean;
   tenantConfig: SerializableTenantPayrollConfig;
   rejectionTemplates: TimeRejectionTemplate[];
+  sites: SiteOption[];
+  badWeatherSeasonStart?: string;
+  badWeatherSeasonEnd?: string;
 };
 
 function asProfile(value: unknown): ProfileRef | null {
@@ -66,6 +71,9 @@ export function TimeApprovalRow({
   planBadWeather = false,
   tenantConfig,
   rejectionTemplates,
+  sites,
+  badWeatherSeasonStart,
+  badWeatherSeasonEnd,
 }: Props) {
   const showKugConfirm = entry.bad_weather_claimed === true || planBadWeather;
   const router = useRouter();
@@ -233,6 +241,28 @@ export function TimeApprovalRow({
                 ))}
               </div>
             )}
+
+            <details style={{ marginBottom: 16 }}>
+              <summary>Zeiten korrigieren</summary>
+              <div style={{ marginTop: 12 }}>
+                <TimeEntrySaveForm
+                  action={officeUpdatePendingTimeEntryAction}
+                  hiddenFields={<input type="hidden" name="id" value={entry.id} />}
+                  sites={sites}
+                  entry={entry}
+                  initialBlocks={entry.segments ?? []}
+                  submitLabel="Korrektur speichern"
+                  minDate={entry.work_date}
+                  maxDate={entry.work_date}
+                  compact
+                  badWeatherSeasonStart={badWeatherSeasonStart}
+                  badWeatherSeasonEnd={badWeatherSeasonEnd}
+                />
+                <p className="muted" style={{ marginTop: 8, marginBottom: 0 }}>
+                  Der Mitarbeiter erhält eine Chat-Nachricht mit den Änderungen.
+                </p>
+              </div>
+            </details>
 
             <BookingPreviewList
               lines={displayBookings}

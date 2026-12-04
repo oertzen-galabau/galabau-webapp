@@ -35,6 +35,28 @@ function revalidatePayrollPaths() {
   revalidatePath('/app/zeiten');
   revalidatePath('/app/zeiten/freigabe');
   revalidatePath('/app/zeiten/buchungen');
+  revalidatePath('/app/nachrichten');
+}
+
+async function notifyEmployeeBookingChange(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  params: {
+    tenantId: string;
+    senderId: string;
+    recipientId: string;
+    workDate: string;
+    detail: string;
+  },
+) {
+  const { formatTimeEntryBookingMessage, notifyTimeEntryEmployee } = await import(
+    '@/lib/time-tracking/office-change-notify'
+  );
+  await notifyTimeEntryEmployee(supabase, {
+    tenantId: params.tenantId,
+    senderId: params.senderId,
+    recipientId: params.recipientId,
+    body: formatTimeEntryBookingMessage(params.workDate, params.detail),
+  });
 }
 
 export async function getClockOutContext() {
@@ -212,6 +234,7 @@ export async function saveManualBooking(formData: FormData) {
     updated_at: now,
   };
 
+  const unitLabel = unit === 'eur' ? '€' : 'Std.';
   if (bookingId) {
     const { error } = await supabase
       .from('payroll_bookings')
@@ -220,9 +243,23 @@ export async function saveManualBooking(formData: FormData) {
       .eq('tenant_id', ctx.tenantId)
       .eq('is_locked', false);
     if (error) throw new Error(error.message);
+    await notifyEmployeeBookingChange(supabase, {
+      tenantId: ctx.tenantId,
+      senderId: ctx.userId,
+      recipientId: userId,
+      workDate,
+      detail: `Buchung ${bookingCode} auf ${quantity.toFixed(2)} ${unitLabel} angepasst.`,
+    });
   } else {
     const { error } = await supabase.from('payroll_bookings').insert(row);
     if (error) throw new Error(error.message);
+    await notifyEmployeeBookingChange(supabase, {
+      tenantId: ctx.tenantId,
+      senderId: ctx.userId,
+      recipientId: userId,
+      workDate,
+      detail: `Buchung ${bookingCode} (${quantity.toFixed(2)} ${unitLabel}) hinzugefügt.`,
+    });
   }
 
   revalidatePayrollPaths();
@@ -236,6 +273,17 @@ export async function deleteManualBooking(formData: FormData) {
   if (!bookingId) throw new Error('Buchung nicht gefunden.');
 
   const supabase = await createClient();
+  const { data: booking, error: fetchError } = await supabase
+    .from('payroll_bookings')
+    .select('user_id, work_date, booking_code, quantity, unit')
+    .eq('id', bookingId)
+    .eq('tenant_id', ctx.tenantId)
+    .eq('source', 'manual')
+    .eq('is_locked', false)
+    .maybeSingle();
+  if (fetchError) throw new Error(fetchError.message);
+  if (!booking) throw new Error('Buchung nicht gefunden.');
+
   const { error } = await supabase
     .from('payroll_bookings')
     .delete()
@@ -244,6 +292,16 @@ export async function deleteManualBooking(formData: FormData) {
     .eq('source', 'manual')
     .eq('is_locked', false);
   if (error) throw new Error(error.message);
+
+  const unitLabel = booking.unit === 'eur' ? '€' : 'Std.';
+  await notifyEmployeeBookingChange(supabase, {
+    tenantId: ctx.tenantId,
+    senderId: ctx.userId,
+    recipientId: booking.user_id,
+    workDate: booking.work_date,
+    detail: `Manuelle Buchung ${booking.booking_code} (${Number(booking.quantity).toFixed(2)} ${unitLabel}) entfernt.`,
+  });
+
   revalidatePayrollPaths();
 }
 
@@ -274,6 +332,15 @@ export async function regenerateBookingsForEntry(formData: FormData) {
     entry,
     segments,
   );
+
+  await notifyEmployeeBookingChange(supabase, {
+    tenantId: ctx.tenantId,
+    senderId: ctx.userId,
+    recipientId: entry.user_id,
+    workDate: entry.work_date,
+    detail: 'Lohnbuchungen wurden neu berechnet.',
+  });
+
   revalidatePayrollPaths();
 }
 

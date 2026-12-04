@@ -6,9 +6,15 @@ import { TimeApprovalRow } from '@/components/payroll/time-approval-row';
 import { approvalEmptyQuip } from '@/lib/time-tracking/approval-empty-quips';
 import { todayWorkDate } from '@/lib/time-tracking/work-day';
 import { isBadWeatherForPreview } from '@/lib/payroll/bad-weather-entry';
-import { loadTenantPayrollConfig, serializeTenantConfig } from '@/lib/payroll/tenant-rules';
+import {
+  getBadWeatherSeasonFromConfig,
+  loadTenantPayrollConfig,
+  serializeTenantConfig,
+  type BadWeatherConfig,
+} from '@/lib/payroll/tenant-rules';
 import { loadPlanBadWeatherKeys } from '@/lib/schedule/plan-bad-weather';
 import { planBadWeatherKey } from '@/lib/schedule/member-flags';
+import { fetchAccessibleSites, type AccessibleSiteRow } from '@/lib/sites/access';
 import type { PayrollBooking, TimeBlockType } from '@/lib/types/database';
 
 export default async function ZeitenFreigabePage() {
@@ -23,6 +29,16 @@ export default async function ZeitenFreigabePage() {
 
   const tenantPayrollConfig = await loadTenantPayrollConfig(supabase, ctx.tenant!.id);
   const tenantConfigSerialized = serializeTenantConfig(tenantPayrollConfig);
+  const badWeatherCfg = tenantPayrollConfig.rules.get('bad_weather')?.config as BadWeatherConfig | undefined;
+  const { season_start: badWeatherSeasonStart, season_end: badWeatherSeasonEnd } =
+    getBadWeatherSeasonFromConfig(badWeatherCfg);
+
+  let sites: AccessibleSiteRow[] = [];
+  try {
+    sites = await fetchAccessibleSites(supabase, ctx, 'id, name, default_travel_minutes');
+  } catch {
+    sites = [];
+  }
 
   const [
     { data: pendingEntries, error: pendingEntriesError },
@@ -167,6 +183,9 @@ export default async function ZeitenFreigabePage() {
                     planBadWeather={entry.planBadWeather}
                     tenantConfig={tenantConfigSerialized}
                     rejectionTemplates={rejectionTemplates ?? []}
+                    sites={sites}
+                    badWeatherSeasonStart={badWeatherSeasonStart}
+                    badWeatherSeasonEnd={badWeatherSeasonEnd}
                   />
                 ))}
               </tbody>

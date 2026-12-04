@@ -69,6 +69,8 @@ export type ScheduleRow = {
   /** z. B. fehlender Tagesbericht für Vorarbeiter */
   subtitle?: string | null;
   teamLines: ScheduleTeamLine[];
+  /** Kompakte erfasste Baustunden des Teams (nur Vorarbeiter, heute) */
+  recordedHoursLabel?: string | null;
 };
 
 export type ScheduleDayBlock = {

@@ -17,6 +17,10 @@ import {
   SiteTimeEntriesSection,
   type SiteApprovedTimeEntry,
 } from '@/components/sites/site-time-entries-section';
+import {
+  SiteSubcontractorHoursSection,
+  type SiteSubcontractorHourRow,
+} from '@/components/sites/site-subcontractor-hours-section';
 import { loadPartnerCatalog } from '@/lib/partners/load-catalog';
 import { mapSiteSuppliers } from '@/lib/sites/map-site-suppliers';
 import { userCanAccessSite } from '@/lib/sites/access';
@@ -288,6 +292,30 @@ export default async function BaustelleDetailPage({ params }: { params: Promise<
     b.work_date.localeCompare(a.work_date),
   );
 
+  const canViewSubcontractorHours =
+    canAccess(ctx, 'documentation.settle_subcontractors') || canAccess(ctx, 'documentation.manage');
+  const logDateById = new Map((dailyLogs ?? []).map((log) => [log.id, log.log_date]));
+  let siteSubcontractorEntries: SiteSubcontractorHourRow[] = [];
+  if (canViewSubcontractorHours && logDateById.size > 0) {
+    const { data: subRows } = await supabase
+      .from('subcontractor_entries')
+      .select('id, daily_log_id, company_name, worker_name, work_description, hours, billed_at')
+      .eq('tenant_id', tenantId)
+      .in('daily_log_id', [...logDateById.keys()])
+      .is('deleted_at', null);
+    siteSubcontractorEntries = (subRows ?? [])
+      .map((row) => ({
+        id: row.id,
+        logDate: logDateById.get(row.daily_log_id) ?? '—',
+        companyName: row.company_name,
+        workerName: row.worker_name as string | null,
+        workDescription: row.work_description,
+        hours: row.hours,
+        billedAt: row.billed_at as string | null,
+      }))
+      .sort((a, b) => b.logDate.localeCompare(a.logDate));
+  }
+
   if (!site) notFound();
 
   const [foremanOptionsForLeads, siteManagerOptionsForLeads] = canManageTeam
@@ -377,6 +405,9 @@ export default async function BaustelleDetailPage({ params }: { params: Promise<
             reportLabels={reportLabels}
           />
           {canViewAllTime && <SiteTimeEntriesSection entries={approvedSiteEntries} />}
+          {canViewSubcontractorHours && (
+            <SiteSubcontractorHoursSection entries={siteSubcontractorEntries} />
+          )}
         </section>
 
         <aside className="order-side">

@@ -86,4 +86,40 @@ describe('buildScheduleRowsForDay', () => {
 
     assert.equal(rows.length, 2);
   });
+
+  it('zeigt erfasste Stunden mit Freigabe-Recht auf sichtbaren Zeilen', () => {
+    const siteRecordedMinutes = new Map([
+      ['site-1', new Map([['user-other', 165]])],
+    ]);
+    const rows = buildScheduleRowsForDay({
+      dayIso: '2026-03-02',
+      entries: [
+        {
+          id: 'a',
+          start_time: '07:00',
+          end_time: '16:00',
+          site_id: 'site-1',
+          foreman_user_id: 'foreman-1',
+          sites: { name: 'Baustelle Nord', address: 'Str. 1' },
+          schedule_entry_members: [
+            {
+              user_id: 'user-other',
+              assigned: true,
+              profiles: { first_name: 'Max', last_name: 'Muster' },
+            },
+          ],
+        },
+      ],
+      appointments: [],
+      assignment: null,
+      userId: 'freigabe-user',
+      canSeeAll: true,
+      includeMissingReport: true,
+      emptyMessage: 'Leer',
+      siteRecordedMinutes,
+      canViewSiteRecordedHours: true,
+    });
+
+    assert.equal(rows[0]?.recordedHoursLabel, '1× 2,75 Std');
+  });
 });

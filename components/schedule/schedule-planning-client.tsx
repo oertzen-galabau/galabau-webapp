@@ -39,6 +39,7 @@ import {
   publishScheduleWeek,
 } from '@/lib/actions/schedule';
 import { scheduleEntryPhase } from '@/lib/schedule/entry-phase';
+import { formatPlannedPausesShort } from '@/lib/annual-working-hours/planned-pauses';
 import {
   collectDayBadWeatherLines,
   sortedEntryTeamDisplay,
@@ -906,6 +907,7 @@ export function SchedulePlanningClient({
                 const isToday = day === today;
                 const dayPublished = plan.publishedByDay[day] ?? false;
                 const colEntries = entriesByDay.get(day) ?? [];
+                const pauseShort = formatPlannedPausesShort(plan.plannedPausesByDay[day] ?? []);
                 return (
                   <div key={day} className="schedule-week-day-col">
                     <AppNavLink
@@ -914,6 +916,11 @@ export function SchedulePlanningClient({
                     >
                       <span>{weekDayLabels()[labelIdx] ?? '?'}</span>
                       <small>{formatGermanDate(day, { day: '2-digit', month: '2-digit' })}</small>
+                      {pauseShort ? (
+                        <small className="schedule-week-col-pauses muted" title="Pausen (Jahresarbeitszeiten)">
+                          {pauseShort}
+                        </small>
+                      ) : null}
                       <small className={dayPublished ? 'schedule-day-pub schedule-day-pub--ok' : 'schedule-day-pub'}>
                         {dayPublished ? 'Veröffentlicht' : 'Entwurf'}
                       </small>
@@ -980,6 +987,7 @@ export function SchedulePlanningClient({
             <ScheduleDayTimeline
               entries={dayEntries}
               selectedDay={selectedDay}
+              plannedPauses={plan.plannedPausesByDay[selectedDay] ?? []}
               now={now}
               canManage={canManage}
               conflictEntryIds={conflictEntryIds}

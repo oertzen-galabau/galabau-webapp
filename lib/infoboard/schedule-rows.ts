@@ -3,6 +3,10 @@ import {
   formatMemberShortName,
   sortedEntryTeamDisplay,
 } from '@/lib/schedule/entry-member-labels';
+import {
+  recordedHoursLabelForTeam,
+  type SiteRecordedMinutesMap,
+} from '@/lib/infoboard/site-recorded-hours';
 import type { ScheduleRow, ScheduleTeamLine } from '@/lib/infoboard/types';
 
 type ProfileRef = {
@@ -53,6 +57,12 @@ function memberInitials(firstName: string, lastName: string): string {
   const last = lastName.trim().charAt(0);
   const combined = `${first}${last}`.toUpperCase();
   return combined || '?';
+}
+
+function assignedTeamUserIds(entry: InfoboardScheduleEntryRaw): string[] {
+  return (entry.schedule_entry_members ?? [])
+    .filter((row) => row.assigned !== false)
+    .map((row) => row.user_id);
 }
 
 function teamLinesFromEntry(entry: InfoboardScheduleEntryRaw): ScheduleTeamLine[] {
@@ -157,6 +167,9 @@ export function buildScheduleRowsForDay(options: {
   foremanLogKeys?: Set<string>;
   includeMissingReport: boolean;
   emptyMessage: string;
+  siteRecordedMinutes?: SiteRecordedMinutesMap;
+  /** Zeiten freigeben: erfasste Baustunden auf allen sichtbaren Heute-Zeilen */
+  canViewSiteRecordedHours?: boolean;
 }): ScheduleRow[] {
   const {
     dayIso,
@@ -167,6 +180,8 @@ export function buildScheduleRowsForDay(options: {
     canSeeAll,
     foremanLogKeys,
     includeMissingReport,
+    siteRecordedMinutes,
+    canViewSiteRecordedHours = false,
   } = options;
 
   const rows: ScheduleRow[] = [];
@@ -187,6 +202,14 @@ export function buildScheduleRowsForDay(options: {
       && foremanLogKeys
       && !foremanLogKeys.has(`${siteId}:${userId}`);
 
+    const showRecordedHours =
+      includeMissingReport
+      && siteRecordedMinutes
+      && (isForeman || canViewSiteRecordedHours);
+    const recordedHoursLabel = showRecordedHours
+      ? recordedHoursLabelForTeam(siteRecordedMinutes, siteId, assignedTeamUserIds(entry))
+      : null;
+
     rows.push({
       id: entry.id,
       time: `${start}–${end}`,
@@ -198,6 +221,7 @@ export function buildScheduleRowsForDay(options: {
         : `/app/einsatzplanung?view=day&day=${dayIso}`,
       subtitle: missingReport ? 'Tagesbericht fehlt' : null,
       teamLines: teamLinesFromEntry(entry),
+      recordedHoursLabel,
     });
   }
 

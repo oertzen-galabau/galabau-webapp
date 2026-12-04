@@ -1,4 +1,8 @@
 import { PDFDocument, StandardFonts, rgb, type PDFImage, type PDFFont, type PDFPage, type RGB } from 'pdf-lib';
+import {
+  formatPlannedPausesForPdf,
+  type PlannedPause,
+} from '@/lib/annual-working-hours/planned-pauses';
 import { formatSiteAddress } from '@/lib/sites/format-address';
 import { equipmentTypePdfRgb } from '@/lib/equipment/type-display';
 import {
@@ -232,6 +236,7 @@ function drawPageHeader(
   font: PDFFont,
   bold: PDFFont,
   logoImage: PDFImage | null,
+  pauseLine?: string,
 ) {
   const { width, height } = page.getSize();
   const bandTop = height - MARGIN_TOP;
@@ -250,6 +255,17 @@ function drawPageHeader(
       size: 9,
       font: bold,
       color: rgb(0.65, 0.2, 0.15),
+    });
+  }
+
+  if (pauseLine?.trim()) {
+    textY -= 12;
+    page.drawText(`Pausen: ${pauseLine.trim()}`, {
+      x: MARGIN_X,
+      y: textY,
+      size: 9,
+      font,
+      color: rgb(0.35, 0.35, 0.38),
     });
   }
 
@@ -386,17 +402,18 @@ async function buildEinsatztafelPdfPages(
   pdfDoc: PDFDocument,
   day: string,
   entries: ScheduleEntryView[],
-  options: { draft?: boolean; logo?: TenantLogoBytes | null },
+  options: { draft?: boolean; logo?: TenantLogoBytes | null; plannedPauses?: PlannedPause[] },
 ): Promise<void> {
   const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
   const bold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
   const logoImage = await embedTenantLogo(pdfDoc, options.logo);
   const sorted = sortEntries(entries);
   const draft = options.draft ?? false;
+  const pauseLine = formatPlannedPausesForPdf(options.plannedPauses ?? []);
 
   if (!sorted.length) {
     const page = pdfDoc.addPage([...A4_LANDSCAPE]);
-    const tableTopY = drawPageHeader(page, day, draft, font, bold, logoImage);
+    const tableTopY = drawPageHeader(page, day, draft, font, bold, logoImage, pauseLine);
     page.drawText('Keine Einsätze an diesem Tag.', { x: MARGIN_X, y: tableTopY - 12, size: 11, font });
     return;
   }
@@ -404,7 +421,7 @@ async function buildEinsatztafelPdfPages(
   for (let offset = 0; offset < sorted.length; offset += MAX_COLS) {
     const chunk = sorted.slice(offset, offset + MAX_COLS);
     const page = pdfDoc.addPage([...A4_LANDSCAPE]);
-    const tableTopY = drawPageHeader(page, day, draft, font, bold, logoImage);
+    const tableTopY = drawPageHeader(page, day, draft, font, bold, logoImage, pauseLine);
     drawEinsatztafelTable(page, chunk, tableTopY, font, bold);
     if (sorted.length > MAX_COLS && offset + MAX_COLS < sorted.length) {
       page.drawText('Fortsetzung folgt', {
@@ -467,12 +484,14 @@ export async function buildScheduleDayPdf(input: {
   employeeNames?: Record<string, string>;
   logo?: TenantLogoBytes | null;
   badWeatherBookingCode?: string;
+  plannedPauses?: PlannedPause[];
 }): Promise<Uint8Array> {
   void input.tenantName;
   const pdfDoc = await PDFDocument.create();
   await buildEinsatztafelPdfPages(pdfDoc, input.day, input.entries, {
     draft: input.draft,
     logo: input.logo,
+    plannedPauses: input.plannedPauses,
   });
 
   const pages = pdfDoc.getPages();
@@ -504,6 +523,7 @@ export async function buildScheduleWeekPdf(input: {
   entries: ScheduleEntryView[];
   logo?: TenantLogoBytes | null;
   badWeatherBookingCode?: string;
+  plannedPausesByDay?: Record<string, PlannedPause[]>;
 }): Promise<Uint8Array> {
   void input.tenantName;
   void input.weekStart;
@@ -514,7 +534,10 @@ export async function buildScheduleWeekPdf(input: {
   for (const day of input.weekDays) {
     const dayEntries = input.entries.filter((e) => e.start_date === day);
     const pageCountBefore = pdfDoc.getPageCount();
-    await buildEinsatztafelPdfPages(pdfDoc, day, dayEntries, { logo: input.logo });
+    await buildEinsatztafelPdfPages(pdfDoc, day, dayEntries, {
+      logo: input.logo,
+      plannedPauses: input.plannedPausesByDay?.[day],
+    });
     const pages = pdfDoc.getPages();
     const last = pages[pages.length - 1];
     if (last && pdfDoc.getPageCount() > pageCountBefore) {

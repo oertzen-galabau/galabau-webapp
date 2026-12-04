@@ -62,6 +62,7 @@ export async function POST(request: Request) {
       entries: plan.entries,
       logo,
       badWeatherBookingCode,
+      plannedPausesByDay: plan.plannedPausesByDay,
     });
     subject = `Wochenplan ${weekStart} – ${tenantName}`;
     filename = `wochenplan-${weekStart}.pdf`;
@@ -88,6 +89,7 @@ export async function POST(request: Request) {
       employeeNames,
       logo,
       badWeatherBookingCode,
+      plannedPauses: plan.plannedPausesByDay[day],
     });
     subject = `Tageseinsatzplan ${formatGermanWeekdayDate(day)} – ${tenantName}`;
     filename = `einsatzplan-${day}.pdf`;

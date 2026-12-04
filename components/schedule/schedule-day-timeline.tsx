@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef } from 'react';
+import type { PlannedPause } from '@/lib/annual-working-hours/planned-pauses';
 import type { ScheduleEntryView } from '@/lib/schedule/load-plan-data';
 import { scheduleEntryPhase } from '@/lib/schedule/entry-phase';
 import { sortedEntryTeamDisplay } from '@/lib/schedule/entry-member-labels';
@@ -9,6 +10,7 @@ import {
   DAY_TIMELINE_PX_PER_HOUR,
   DAY_TIMELINE_START_HOUR,
   dayTimelineGridHeightPx,
+  entryBlockLayout,
   formatTimelineHourLabel,
   dayTimelineGridWidthPercent,
   layoutDayTimelineColumns,
@@ -30,6 +32,7 @@ import {
 type Props = {
   entries: ScheduleEntryView[];
   selectedDay: string;
+  plannedPauses: PlannedPause[];
   now: Date;
   canManage: boolean;
   conflictEntryIds: Set<string>;
@@ -68,6 +71,7 @@ const HOUR_SLOTS = Array.from(
 export function ScheduleDayTimeline({
   entries,
   selectedDay,
+  plannedPauses,
   now,
   canManage,
   conflictEntryIds,
@@ -142,6 +146,24 @@ export function ScheduleDayTimeline({
                 }}
               />
             ))}
+
+            {plannedPauses.map((pause) => {
+              const band = entryBlockLayout(pause.start, pause.end);
+              return (
+                <div
+                  key={pause.kind}
+                  className="schedule-day-timeline-pause"
+                  style={{
+                    top: `${band.topPercent}%`,
+                    height: `${band.heightPercent}%`,
+                  }}
+                  title={`${pause.label} ${pause.start}–${pause.end}`}
+                  aria-label={`${pause.label} ${pause.start} bis ${pause.end}`}
+                >
+                  <span className="schedule-day-timeline-pause-label">{pause.label}</span>
+                </div>
+              );
+            })}
 
             {nowPct !== null ? (
               <div

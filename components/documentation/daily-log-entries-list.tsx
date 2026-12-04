@@ -56,6 +56,7 @@ type SubcontractorEntryItem = {
   worker_name: string | null;
   group_key: string | null;
   hours: number | null;
+  billed_at: string | null;
   deleted_at: string | null;
   deleter: DeleterProfile;
 };
@@ -261,7 +262,7 @@ export function DailyLogEntriesList({
               )}
             </div>
 
-            {hourly && log.workers.length > 0 && (
+            {log.workers.length > 0 && (
               <div className="documentation-entry-group">
                 <p className="documentation-entry-group-title">Mitarbeiter</p>
                 <ul className="documentation-entry-list">
@@ -449,6 +450,12 @@ export function DailyLogEntriesList({
                               <div>
                                 Subunternehmer: {entry.company_name} · {personLabel}
                                 {group.workDescription ?? '—'} · {entry.hours ?? 0} h
+                                {entry.billed_at && (
+                                  <>
+                                    {' '}
+                                    <span className="status-badge active">Abgehakt</span>
+                                  </>
+                                )}
                               </div>
                               <div className="documentation-entry-actions">
                                 {isDeleted && entry.deleted_at && (

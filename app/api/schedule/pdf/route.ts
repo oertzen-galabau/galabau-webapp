@@ -51,6 +51,7 @@ export async function GET(request: Request) {
       entries: plan.entries,
       logo,
       badWeatherBookingCode,
+      plannedPausesByDay: plan.plannedPausesByDay,
     });
     filename = `wochenplan-${plan.weekStart}.pdf`;
   } else {
@@ -75,6 +76,7 @@ export async function GET(request: Request) {
       employeeNames,
       logo,
       badWeatherBookingCode,
+      plannedPauses: plan.plannedPausesByDay[day],
     });
     filename = `einsatzplan-${day}.pdf`;
   }

@@ -25,6 +25,10 @@ import { canAccess } from '@/lib/auth/session';
 import { compareInfoboardPostsForList } from '@/lib/infoboard/post-types';
 import { approvalEmptyQuip } from '@/lib/time-tracking/approval-empty-quips';
 import {
+  buildSiteRecordedMinutesMap,
+  type SiteWorkSegmentRow,
+} from '@/lib/infoboard/site-recorded-hours';
+import {
   buildScheduleRowsForDay,
   formatScheduleDayLabel,
   type InfoboardAppointmentRaw,
@@ -118,6 +122,7 @@ export async function fetchInfoboardPayload(
     myLeaveRequestsResult,
     { data: equipmentWithUvv },
     { data: readInfoboardPosts },
+    { data: todaySiteWorkSegments },
   ] = await Promise.all([
     supabase.from('profiles').select('dashboard_layout').eq('id', ctx.userId).single(),
     supabase
@@ -255,6 +260,16 @@ export async function fetchInfoboardPayload(
           .eq('tenant_id', tenantId)
           .eq('user_id', ctx.userId)
       : Promise.resolve({ data: [] }),
+    canViewSchedule
+      ? supabase
+          .from('time_entry_segments')
+          .select(
+            'site_id, block_type, start_time, end_time, time_entries!inner(user_id, work_date, tenant_id)',
+          )
+          .eq('time_entries.tenant_id', tenantId)
+          .eq('time_entries.work_date', today)
+          .not('site_id', 'is', null)
+      : Promise.resolve({ data: [] }),
   ]);
 
   const leavePendingPreview = leavePendingPreviewResult.data;
@@ -291,6 +306,12 @@ export async function fetchInfoboardPayload(
     canSeeAll: canSeeAllInfoboardSchedule,
   };
 
+  const siteRecordedMinutes = buildSiteRecordedMinutesMap(
+    (todaySiteWorkSegments ?? []) as SiteWorkSegmentRow[],
+  );
+
+  const canViewSiteRecordedHours = canApprove;
+
   const todayScheduleRows = buildScheduleRowsForDay({
     ...scheduleBuildBase,
     dayIso: today,
@@ -300,6 +321,8 @@ export async function fetchInfoboardPayload(
     foremanLogKeys,
     includeMissingReport: true,
     emptyMessage: 'Keine Einsätze für heute geplant.',
+    siteRecordedMinutes,
+    canViewSiteRecordedHours,
   });
 
   const tomorrowScheduleRows = buildScheduleRowsForDay({
