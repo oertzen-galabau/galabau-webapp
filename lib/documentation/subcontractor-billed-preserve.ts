@@ -9,7 +9,7 @@ export type SubcontractorBilledSnapshot = {
 
 export type SubcontractorBilledMatchInput = {
   groupKey: string;
-  workerName: string;
+  workerName: string | null;
   companyName: string;
   partnerId: string | null;
 };
